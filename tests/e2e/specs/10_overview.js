@@ -156,7 +156,7 @@ module.exports = {
     await ceo.home();
     const wheel = await ceo.wheelScroll('.ei-home');
     ctx.check(wheel.max > 900 && wheel.top > 0 && wheel.top >= wheel.max - 2, '10 the mouse wheel alone takes a person to the very end of the Home', JSON.stringify(wheel));
-    ctx.check(wheel.overflowY === 'auto' && wheel.scrollbarWidth !== 'none' && wheel.win === 0, '10 the Home scrolls inside itself (one scrollbar, not hidden)', JSON.stringify(wheel));
+    ctx.check(/^(auto|scroll)$/.test(wheel.overflowY) && wheel.scrollbarWidth !== 'none' && wheel.win === 0, '10 the Home scrolls inside itself (one scrollbar, not hidden)', JSON.stringify(wheel));
     const endSeen = await p.evaluate(() => { const secs = [...document.querySelectorAll('.ei-home section.ei-section')]; const r = secs[secs.length - 1].getBoundingClientRect(); return { bottom: Math.round(r.bottom), vh: innerHeight }; });
     ctx.check(endSeen.bottom <= endSeen.vh + 2, '10 and the last section is then fully on screen', JSON.stringify(endSeen));
 

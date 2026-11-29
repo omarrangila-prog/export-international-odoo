@@ -11,7 +11,7 @@ const read = () => { try { return localStorage.getItem(KEY) === "compact"; } cat
 export class EiPageTools extends Component {
     static template = "ei_ui_theme.PageTools";
     setup() {
-        this.state = proxy({ list: false, compact: read(), top: 0, right: 0 });
+        this.state = proxy({ list: false, compact: read(), top: 0, left: 0 });
         this.timer = null;
         this.schedule = () => { clearTimeout(this.timer); this.timer = setTimeout(() => this.scan(), 120); };
         onMounted(() => {
@@ -21,18 +21,20 @@ export class EiPageTools extends Component {
             window.addEventListener("resize", this.schedule);
             this.scan();
         });
-        onWillUnmount(() => { clearTimeout(this.timer); this.observer.disconnect(); window.removeEventListener("resize", this.schedule); });
+        onWillUnmount(() => { document.body.classList.remove("ei-has-density"); clearTimeout(this.timer); this.observer.disconnect(); window.removeEventListener("resize", this.schedule); });
     }
     scan() {
         const pager = document.querySelector(".o_list_view .o_control_panel .o_cp_pager");
         const table = document.querySelector(".o_list_view .o_list_table");
         this.state.list = !!(pager && table) && window.innerWidth >= 768;
+        // the switch sits in the room the stylesheet keeps free at the start of the pager row (body.ei-has-density), so it
+        // never covers the search box, and it follows that row when the control panel wraps on a narrow window or a zoom
+        document.body.classList.toggle("ei-has-density", this.state.list);
         if (this.state.list) {
-            const r = pager.getBoundingClientRect();
-            const chat = document.querySelector(".ei-chatter-toggle");
-            this.state.top = Math.round(r.top + (r.height - 36) / 2);
-            this.state.right = Math.round(window.innerWidth - r.left + 10);
-            void chat;
+            const nav = pager.closest(".o_control_panel_navigation") || pager;
+            const r = nav.getBoundingClientRect(), p = pager.getBoundingClientRect();
+            this.state.top = Math.round(p.top + (p.height - 36) / 2);
+            this.state.left = Math.round(r.left + 4);
         }
         if (window.innerWidth < 768) { this.captions(); }
     }

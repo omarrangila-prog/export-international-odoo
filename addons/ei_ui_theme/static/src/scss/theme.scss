@@ -7,6 +7,7 @@
     --ei-text: #1E293B;
     --ei-muted: #566275;       --ei-faint: #5F6B7E;
     --ei-line: #E3E8EF;        --ei-line-strong: #CBD3DF;
+    --ei-scroll-thumb: #8A95A6; --ei-scroll-thumb-hover: #5F6B7E; --ei-scroll-track: #E6EAF0;   // the page scrollbar: always on screen, easy to see and grab
     --ei-bg: #F4F6FA;          --ei-card: #FFFFFF;        --ei-surface-2: #F1F4F9;
     --ei-primary: #1D4ED8;     --ei-primary-hover: #1E40AF; --ei-primary-soft: #E8EEFC; --ei-primary-line: #B9CBF5; --ei-on-primary: #FFFFFF;
     --ei-focus: #1D4ED8;       --ei-mark: #FEF08A;
@@ -36,6 +37,43 @@ body, .o_web_client { background: var(--ei-bg); color: var(--ei-text); font-size
 // Odoo gives every action "overflow: hidden" and hides its scrollbar. A page that is taller than the window (the Home)
 // has to scroll inside itself, with a bar you can see and drag.
 .o_web_client > .o_action_manager > .o_action.ei-home:not(.o_action_delegate_scroll) { position: relative; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }   // relative: the visually-hidden helper is absolutely positioned and would otherwise inflate the window's own scroll height
+
+// EVERY page shows a scrollbar (client, 25 Nov 2026), even when it all fits, at every window size and zoom: the one area
+// that scrolls the page gets overflow-y: scroll (the track is always drawn) and a bar wide and dark enough to see and grab.
+//  - list views: the list itself scrolls (its header stays on top), so the bar goes on the list, not on the area around it
+//  - every other view (form, kanban, pivot, graph, calendar): the content area (a form keeps it one level down, in its container;
+//    on a phone the form's container itself scrolls)
+//  - our own screens (Home, New Feeding Entry, reports, approvals, matching, ...): the screen itself
+// (.o_action_delegate_scroll is Odoo's phone layout, where the action manager scrolls instead; it gets the bar there.)
+$ei-page-scrollers: ".o_web_client > .o_action_manager > .o_action.o_view_controller:not(.o_action_delegate_scroll) > .o_content:not(:has(> .o_list_renderer)),
+    .o_web_client > .o_action_manager > .o_action.o_view_controller:not(.o_action_delegate_scroll) > .o_content > .o_list_renderer,
+    .o_web_client > .o_action_manager > .o_action.o_view_controller:not(.o_action_delegate_scroll) > .o_form_view_container > .o_content,
+    .o_web_client > .o_action_manager > .o_action.o_xxs_form_view > .o_form_view_container,
+    .o_web_client > .o_action_manager > .o_action:not(.o_view_controller):not(.o_action_delegate_scroll),
+    .o_web_client > .o_action_manager:has(> .o_action_delegate_scroll)";
+#{$ei-page-scrollers} {
+    overflow-y: scroll !important;
+    scrollbar-width: auto !important;
+    scrollbar-color: var(--ei-scroll-thumb) var(--ei-scroll-track) !important;
+    scrollbar-gutter: stable;
+}
+.o_web_client > .o_action_manager > .o_action:not(.o_view_controller):not(.o_action_delegate_scroll) { overflow-x: hidden; }
+.o_web_client > .o_action_manager > .o_action.o_view_controller:not(.o_action_delegate_scroll) > .o_content:has(> .o_list_renderer) { overflow-y: hidden; display: flex; flex-direction: column; }
+// a short list still fills the page, so its scrollbar runs the full height of the screen
+.o_web_client > .o_action_manager > .o_action.o_view_controller:not(.o_action_delegate_scroll) > .o_content > .o_list_renderer { flex: 1 1 auto; min-height: 0; }
+
+// A short window (a laptop at 150-200% zoom): the title, search and pager row would leave a list only a few rows high, so the
+// WHOLE screen scrolls instead (title and search scroll away with the list), still with its scrollbar always on screen.
+@media (max-height: 560px) and (min-width: 768px) {
+    .o_web_client > .o_action_manager > .o_action.o_view_controller:not(.o_action_delegate_scroll) {
+        display: block !important; overflow-y: scroll !important; scrollbar-width: auto !important;
+        scrollbar-color: var(--ei-scroll-thumb) var(--ei-scroll-track) !important; }
+    .o_web_client > .o_action_manager > .o_action.o_view_controller:not(.o_action_delegate_scroll) > .o_content,
+    .o_web_client > .o_action_manager > .o_action.o_view_controller:not(.o_action_delegate_scroll) > .o_content:not(:has(> .o_list_renderer)) {
+        overflow-y: visible !important; height: auto !important; }
+    .o_web_client > .o_action_manager > .o_action.o_view_controller:not(.o_action_delegate_scroll) > .o_content > .o_list_renderer {
+        overflow-y: visible !important; flex: none !important; }
+}
 
 // ---------------------------------------------------------------- top bar
 // A light bar that floats above the page (rounded, soft shadow): the entry you are in is a filled pill. The bar keeps

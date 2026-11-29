@@ -28,8 +28,13 @@ module.exports = {
       await p.waitForSelector('#ei-fd-item, #ei-fd-coil', { timeout: 20000 }); await p.waitForTimeout(600);
     };
     const searchFor = async (page, text) => {          // type, Enter, and wait until Odoo shows the filter and has reloaded the list
-      await page.locator('.o_searchview_input').fill(text); await page.keyboard.press('Enter');
-      await page.waitForSelector(`.o_searchview_facet:has-text("${text}")`, { timeout: 15000 }).catch(() => {}); await page.waitForLoadState('networkidle').catch(() => {}); await page.waitForTimeout(900);
+      // Enter only after the suggestions are there (an Enter pressed before they load is ignored); try twice
+      for (let k = 0; k < 2; k++) {
+        await page.locator('.o_searchview_input').fill(text);
+        await page.waitForSelector('.o_searchview_autocomplete', { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(250); await page.keyboard.press('Enter');
+        if (await page.waitForSelector(`.o_searchview_facet:has-text("${text}")`, { timeout: 8000 }).then(() => true, () => false)) break;
+      }
+      await page.waitForLoadState('networkidle').catch(() => {}); await page.waitForTimeout(900);
     };
     const openGroups = async (page) => { for (let k = 0; k < 3; k++) { const g = page.locator('.o_group_header:not(.o_group_open)').first(); if (!(await g.count())) break; await g.click({ timeout: 5000 }).catch(() => {}); await page.waitForTimeout(900); } };
     const openDa = async (page, da) => { await page.goto(`${ctx.base}/odoo/action-ei_da_feeding.action_ei_da_feeding`); await page.waitForSelector('.ei-fd-darow', { timeout: 30000 }); await page.locator('.ei-fd-darow', { hasText: da }).first().click(); await page.waitForSelector('h2.ei-fd-daname'); await page.waitForTimeout(600); };

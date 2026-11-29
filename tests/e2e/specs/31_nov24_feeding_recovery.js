@@ -179,7 +179,7 @@ module.exports = {
         const box = await q.locator('.ei-fd').boundingBox(), top = () => q.evaluate(() => document.querySelector('.ei-fd').scrollTop);
         await q.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         const t0 = await top(); await q.mouse.wheel(0, -300); await q.waitForTimeout(500); const t1 = await top(); await q.mouse.wheel(0, 200); await q.waitForTimeout(500); const t2 = await top();
-        const wheel = (t1 < t0 || t0 === 0) && t2 > t1 && (await q.evaluate(() => getComputedStyle(document.querySelector('.ei-fd')).overflowY)) === 'auto';
+        const wheel = (t1 < t0 || t0 === 0) && t2 > t1 && /^(auto|scroll)$/.test(await q.evaluate(() => getComputedStyle(document.querySelector('.ei-fd')).overflowY));
         const r = await q.evaluate(() => {
           const sc = document.querySelector('.ei-fd');
           const ok = (el) => { el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect(); const t = document.elementFromPoint(b.left + Math.min(10, b.width / 2), b.top + b.height / 2); return !!t && (t === el || el.contains(t)); };

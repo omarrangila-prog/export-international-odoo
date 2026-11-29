@@ -118,7 +118,7 @@
 
 // ---------------------------------------------------------------- centre
 .ei-ap { background: var(--ei-bg); overflow: auto; height: 100%; }
-.ei-ap-page { max-width: 1600px; margin: 0 auto; padding: 20px 24px 40px; }
+.ei-ap-page { max-width: 1600px; margin: 0 auto; padding: 20px 24px 40px; width: 100%; min-width: 0; flex: 1 1 auto; box-sizing: border-box; }   // the page is a flex item: without width 100% it took the width of its widest line and ran off narrow screens
 .ei-ap-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
 .ei-ap-title { font-size: 30px; font-weight: 700; letter-spacing: -.02em; margin: 0; color: var(--ei-ink); }
 .ei-ap-sub { margin: 4px 0 0; color: var(--ei-muted); max-width: 62ch; }

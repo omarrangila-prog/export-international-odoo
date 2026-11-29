@@ -169,6 +169,27 @@ body.ei-chatter-off .o_form_view .o_form_sheet_bg { flex: 1 1 auto; max-width: n
 // the identifying column stays in view when a wide list scrolls sideways (the tick-box column is 40px wide)
 .o_list_view .o_list_table:not(.o_list_table_grouped) { thead th:nth-child(2), tbody td:nth-child(2) { position: sticky; inset-inline-start: 40px; z-index: 2; background: var(--ei-card); box-shadow: 1px 0 0 var(--ei-line); } thead th:nth-child(2) { z-index: 3; } }
 .o_list_view .o_list_table tbody tr.o_data_row:hover td:nth-child(2) { background: var(--ei-surface-2) !important; }
+// the column titles stay above the rows when the list scrolls: the sticky identifying column (z-index 2) must not slide over them
+.o_list_view .o_list_table > thead { z-index: 4; }
+// an empty list: the "nothing here yet" card sits UNDER the column titles (Odoo laid it over the whole list, so the titles, now on
+// top, hid its picture); the list scrolls if the card does not fit
+.o_list_view .o_list_renderer:has(> .o_view_nocontent) { display: flex; flex-direction: column; }
+.o_list_view .o_list_renderer > .o_view_nocontent { position: relative !important; inset: auto !important; order: 2; flex: 1 0 auto; z-index: 1; }
+.o_list_view .o_list_renderer:has(> .o_view_nocontent) > .o_list_table { order: 1; flex: none; }
+// Odoo puts .position-relative (!important) on every column title, which turned the sticky title of the identifying column into a
+// relative one moved 40px right, over the start of the next title ("P&L code" read "code")
+.o_list_view .o_list_table:not(.o_list_table_grouped) thead th:nth-child(2) { position: sticky !important; }
+// the control panel wraps instead of pushing the pager and the view buttons off the right edge (any window, any zoom, 25 Nov 2026)
+.o_control_panel .o_control_panel_main { flex-wrap: wrap !important; row-gap: 8px; }
+// (block, not a column flexbox: as a column flexbox the panel kept the height of ONE row, so a wrapped pager row slid under the list)
+.o_control_panel { display: block !important; }
+.o_control_panel .o_control_panel_breadcrumbs { flex: 1 1 auto !important; flex-wrap: wrap !important; row-gap: 6px; min-width: 0; }   // a long title goes under the New button rather than off the edge
+.o_control_panel .o_breadcrumb { max-width: 100%; }
+.o_control_panel .o_control_panel_navigation { margin-inline-start: auto; flex: 0 0 auto !important; }
+// the Compact / Comfortable switch gets its own place at the start of the pager row, never over the search box
+body.ei-has-density .o_list_view .o_control_panel .o_control_panel_navigation { padding-inline-start: 150px; }
+// a short window scrolls the whole screen (theme.scss): a switch fixed to the window would float over the list, so it is not shown
+@media (max-height: 560px) { .ei-density-toggle { display: none !important; } body.ei-has-density .o_list_view .o_control_panel .o_control_panel_navigation { padding-inline-start: 0; } }
 // a list that scrolls sideways shows that it does: a soft shade on the edge that still has more
 .o_list_view .o_list_renderer { background: linear-gradient(to right, var(--ei-card) 30%, transparent) 0 0 / 40px 100% no-repeat local, linear-gradient(to left, var(--ei-card) 30%, transparent) 100% 0 / 40px 100% no-repeat local, linear-gradient(to right, rgba(15, 27, 51, .10), transparent) 0 0 / 12px 100% no-repeat scroll, linear-gradient(to left, rgba(15, 27, 51, .10), transparent) 100% 0 / 12px 100% no-repeat scroll, var(--ei-card); }
 // density: comfortable (default) or compact for people who work through hundreds of rows
