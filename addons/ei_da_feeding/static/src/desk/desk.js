@@ -8,6 +8,8 @@ import { Component, onMounted, onWillStart, onWillUnmount, proxy, useProps } fro
 const MODEL = "ei.feeding.desk";
 const OFFSET_METHODS = ["normal_sale", "high_profit_sale", "loss_sale", "sale_at_mill_rate", "purchase_with_cn"];
 const LOOKUPS = { customer: "Sold (OUT)", customer_code: "Sales code", trade_code: "Purchase code", pl_code: "P&L code" };
+// the three accounting codes of the FoxPro screen; Sold (OUT) is the sales code's party (client, 29 Nov 2026)
+const CODE_FIELDS = ["customer_code", "trade_code", "pl_code"];
 const LOOK_WORDS = { customer: "the customer", customer_code: "sales code", trade_code: "purchase code", pl_code: "P&L code" };
 
 // today in the person's own time zone (Karachi), not UTC: between midnight and 5 am they differ by a day
@@ -19,11 +21,17 @@ export function fmt(v, digits = 2) {
     return n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 const blankLine = () => ({
-    id: false, contract_line_id: "", coil_no: "", grade: "", weight_kg: "", method: "", basic_rate: "", sale_offset: "",
+    id: false, contract_line_id: "", product_id: "", product_name: "", coil_no: "", grade: "", weight_kg: "", method: "", basic_rate: "", sale_offset: "",
     sale_typed: false, sale_rate: "", purchase_rate: "", cn_amount: "", cn_text: "", loss_reason: "", rate_note: "",
     customer: null, customer_code: null, trade_code: null, pl_code: null, thickness: "", width: "",
     qty: "", unit: "MTL", small_ok: false, size_note: "",
+    // the rest of the FoxPro DA screen (29 Nov 2026)
+    material_desc: "", d1: "", d2: "", d3: "", gst_code: "", sales_date: localDay(), pay_term_days: 0, due_date: "",
+    inv_number: "", inv_date: "", segment: "",
 });
+// a date plus n calendar days, as YYYY-MM-DD (the server works the due date out the same way)
+const addDays = (day, n) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day || ""); if (!m) { return ""; } const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + n)); return d.toISOString().slice(0, 10); };
+const TERMS = [5, 10, 20];
 // the quantity as typed, in its unit, turned into kg without floating-point dust (4.574 MTL -> "4574")
 const kgOf = (qty, unit) => {
     const n = toNum(qty);
@@ -62,7 +70,8 @@ export class EiDaFeeding extends Component {
             review: false, next: null, partyLook: { term: "", rows: [] }, itemLook: null, dupes: null,
             pl: { supplier: { term: "", rows: [] }, pin: { term: "", rows: [] } },
             docsOpen: false, quotaUi: null, quotaMore: false, sel: {}, rate: blankRate(), ratePlan: null, bulk: null,
-            missing: [], itemMsg: "", codeCheck: null, soldChange: null, itemPrev: null, editDetails: false, lineDirty: false,
+            missing: [], itemMsg: "", codeCheck: null, soldChange: null, itemPrev: null, editDetails: false, lineDirty: false, pp: null,
+            moreOpen: (() => { try { return localStorage.getItem("ei.fd.more") === "1"; } catch { return false; } })(),
         });
         this.lookSeq = 0;
         this.timers = { lab: null, prev: null, look: null, party: null, item: null };
@@ -116,7 +125,8 @@ export class EiDaFeeding extends Component {
         if (!el || el.tagName === "TEXTAREA" || el.tagName === "BUTTON" || el.tagName === "A") { return; }   // their own Enter
         if (!el.matches("input, select") || el.type === "checkbox" || el.type === "file") { return; }
         ev.preventDefault();
-        if (el.id === "ei-fd-daname" || el.closest(".ei-fd-newhead")) { this.focusNext(el); return; }
+        if (el.id === "ei-fd-daname" && !this.state.moreOpen) { this.ensureDa(); return; }   // DA No + Enter: straight to the coil
+        if (el.closest(".ei-fd-newhead")) { this.focusNext(el); return; }
         if (el.classList.contains("ei-fd-bcount")) { this.addRows(); return; }                          // the number of rows: Enter adds them
         if (el.classList.contains("ei-fd-bqty") && el.closest("tr") && !el.closest("tr").nextElementSibling) {   // last weight: stop on Save all
             const b = document.querySelector(".ei-fd-bsave"); if (b) { b.focus(); b.scrollIntoView({ block: "center" }); } return;
@@ -145,14 +155,31 @@ export class EiDaFeeding extends Component {
     isOffset(key) { return OFFSET_METHODS.includes(key); }
     methodOf(key) { return PICKS.find((m) => m.key === key) || this.state.methods.find((m) => m.key === key) || {}; }
     get picks() { return PICKS; }
-    noFormula(m) { return m.key === "commission" && !!this.cl && !this.cl.formula && !!(this.state.da && this.state.da.is_feeding); }
+    // Commission based is greyed out only when the mill is known and has no approved formula. Before the purchase code is chosen
+    // it can be picked; the calculation then asks for the purchase code (it tells the mill and its formula).
+    noFormula(m) {
+        if (m.key !== "commission") { return false; }
+        const pp = this.state.pp;
+        if (pp && pp.mill) { return !(pp.formula && pp.formula.approved) && !(this.cl && this.cl.formula); }
+        return !!this.cl && !!this.cl.id && !this.cl.formula && !!(this.state.da && this.state.da.parties_known && this.state.da.is_feeding);
+    }
+    get codeFields() { return CODE_FIELDS; }
+    get terms() { return TERMS; }
+    get itemName() { const l = this.state.line, cl = this.cl; return (l && l.material_desc) || (cl && cl.name) || ""; }
     lookLabel(f) { return LOOKUPS[f]; }
     lookWord(f) { return LOOK_WORDS[f]; }
     get mtl() { const kg = toNum(this.state.line && this.state.line.weight_kg); return Number.isNaN(kg) ? "" : String(parseFloat((kg / 1000).toFixed(6))); }
     get kgText() { const kg = toNum(this.state.line && this.state.line.weight_kg); return Number.isNaN(kg) ? "" : fmt(kg, kg % 1 ? 3 : 0); }
     // a coil lighter than 100 kg is nearly always tons typed as kg: say so, offer MTL, and ask for a tick before saving
     get smallWeight() { const l = this.state.line, kg = toNum(l && l.weight_kg); return !!l && !Number.isNaN(kg) && kg > 0 && kg < SMALL_KG; }
-    get cl() { const l = this.state.line, d = this.state.da; return l && d ? d.contract_lines.find((c) => c.id === Number(l.contract_line_id)) : null; }
+    get cl() {
+        const l = this.state.line, d = this.state.da;
+        if (!l || !d) { return null; }
+        const c = d.contract_lines.find((x) => x.id === Number(l.contract_line_id));
+        if (c) { return c; }
+        // the item is chosen but the DA does not know its mill yet: the item alone (its line is opened when the coil is saved)
+        return l.product_id ? { id: 0, name: l.product_name, formula: "", basic_rate: 0 } : null;
+    }
     get lineBasis() { const m = this.methodOf(this.state.line && this.state.line.method); return m.basis || ""; }
     // what is missing for this coil, by field (shown beside the box and listed above Save)
     get fieldErr() {
@@ -163,11 +190,12 @@ export class EiDaFeeding extends Component {
     }
     lineProblems() {
         const l = this.state.line, out = [], basis = this.lineBasis, term = this.state.itemLook && this.state.itemLook.term.trim();
-        if (!l.contract_line_id) {
+        if (!l.contract_line_id && !l.product_id) {
             out.push({ key: "item", msg: term ? `Item: “${term}” is typed but not chosen. Pick it from the list under the box, or press “+ Add new item”.`
                 : "Item: choose the item (material) of this coil." });
         }
-        if (!(l.coil_no || "").trim()) { out.push({ key: "coil", msg: "Coil No: type the coil number as printed." }); }
+        // Coil No is optional (client, 29 Nov 2026): the coil is numbered on the DA when none is printed
+        if (!this.state.da.parties_known && !l.trade_code) { out.push({ key: "trade", msg: "Purchase code: choose it. It tells the mill the coil is bought from and the company that buys it." }); }
         if (!l.weight_kg || toNum(l.weight_kg) <= 0) { out.push({ key: "weight", msg: "Weight: type the weight (MTL or kg)." }); }
         if (!l.method) { out.push({ key: "method", msg: "Method: choose Commission based or Direct." }); }
         else if (basis === "direct" && (!l.purchase_rate || !l.sale_rate)) { out.push({ key: "rate", msg: "Rates: type the purchase rate and the sale rate." }); }
@@ -179,7 +207,8 @@ export class EiDaFeeding extends Component {
         return out;
     }
     fixField(m) {
-        const sel = { item: "#ei-fd-item", coil: "#ei-fd-coil", weight: "#ei-fd-qty", method: ".ei-fd-mpick", rate: ".ei-fd-editor .ei-fd-rate input", loss: ".ei-fd-lossbox input" }[m.key];
+        const sel = { item: "#ei-fd-item", coil: "#ei-fd-coil", weight: "#ei-fd-qty", method: ".ei-fd-mpick", rate: ".ei-fd-editor .ei-fd-rate input", loss: ".ei-fd-lossbox input",
+            trade: '.ei-fd-pick[data-f="trade_code"] button', sales: '.ei-fd-pick[data-f="customer_code"] button' }[m.key];
         if (m.key === "item" && !document.querySelector("#ei-fd-item")) { this.openItems(); }
         setTimeout(() => { const el = document.querySelector(sel); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); } }, 60);
     }
@@ -246,14 +275,14 @@ export class EiDaFeeding extends Component {
     }
     startNewDa() {
         this.state.next = null;
-        const li = this.state.list || {}, one = (a) => (a && a.length === 1 ? String(a[0].id) : "");
-        // no contract first: the three parties. A signed contract can still be chosen under "More details".
-        const nm = (a) => (a && a.length === 1 ? a[0].name : "");
-        this.state.newDa = { contract_id: "", supplier_id: one(li.suppliers), supplier_name: nm(li.suppliers),
-            purchase_in_id: one(li.purchase_ins), purchase_in_name: nm(li.purchase_ins), sold_out_id: "", sold_out_name: "",
+        // DATE and DA NO, nothing else (client, 29 Nov 2026): the mill and the buyer come from the first coil's purchase code,
+        // the customer from its sales code. A signed contract can still be chosen under "More details".
+        this.state.newDa = { contract_id: "", supplier_id: "", supplier_name: "", purchase_in_id: "", purchase_in_name: "", sold_out_id: "", sold_out_name: "",
             name: "", date: localDay(), order_datetime: "", ship_date: "", printed_customer: "" };
         this.state.partyLook = { term: "", rows: [] }; this.state.dupes = null; this.state.da = null; this.state.line = null;
         this.state.pl = { supplier: { term: "", rows: [] }, pin: { term: "", rows: [] } };
+        // "More details" opens as the person left it last time (set on the element: a bound attribute would always open it)
+        setTimeout(() => { const el = document.querySelector(".ei-fd-newhead details.ei-fd-more"); if (el) { el.open = !!this.state.moreOpen; } }, 20);
         this.focusSoon("#ei-fd-daname");
     }
     // The three parties: type a name or an old code, pick it (Enter takes the first row). Everything already in the system is
@@ -353,19 +382,64 @@ export class EiDaFeeding extends Component {
     }
     changeItem() {
         const l = this.state.line;
-        this.state.itemPrev = this.cl ? { id: l.contract_line_id, name: this.cl.name, thickness: l.thickness, width: l.width } : null;
+        this.state.itemPrev = this.cl ? { id: l.contract_line_id, product_id: l.product_id, name: this.cl.name, thickness: l.thickness, width: l.width } : null;
         this.state.editDetails = false;
         this.openItems();
     }
     cancelItemChange() {
         const prev = this.state.itemPrev, l = this.state.line;
-        if (prev && l) { l.contract_line_id = prev.id; l.thickness = prev.thickness; l.width = prev.width; }
+        if (prev && l) { l.contract_line_id = prev.id; l.product_id = prev.product_id; l.product_name = prev.name; l.thickness = prev.thickness; l.width = prev.width; }
         this.state.itemLook = null; this.state.itemPrev = null; this.state.itemMsg = "";
         this.refresh(); this.focusSoon("#ei-fd-coil");
     }
+    // Edit details: the item's description for this coil, its grade, size and weight; all saved with the coil (client, 29 Nov 2026)
     editDetails() {
+        const l = this.state.line;
+        if (l && !l.material_desc && this.cl) { l.material_desc = this.cl.name; }
         this.state.editDetails = true;
-        this.focusSoon("#ei-fd-grade");
+        this.focusSoon("#ei-fd-desc");
+    }
+    // "More details" of a new DA stays open (or closed) the way the person left it, in this browser
+    moreToggle(ev) {
+        this.state.moreOpen = !!ev.target.open;
+        try { localStorage.setItem("ei.fd.more", this.state.moreOpen ? "1" : "0"); } catch { /* private window: not remembered */ }
+    }
+    // Edit DA No on a draft: the coils, codes and dates stay
+    async renameDa() {
+        const d = this.state.da, name = window.prompt(`Correct the DA number (now ${d.name}):`, d.name);
+        if (!name || name.trim() === d.name) { return; }
+        try { this.setDa(await this.call("da_rename", [d.id, name.trim()])); await this.loadList(); this.toast(`DA number corrected to ${name.trim()}.`); } catch { /* shown */ }
+    }
+    // what the purchase code says: the mill and the buyer (and so the formula); asked once when the code name does not say it
+    async loadPP() {
+        const l = this.state.line, code = l && l.trade_code;
+        if (!code) { this.state.pp = null; return; }
+        try { this.state.pp = await this.orm.call(MODEL, "purchase_parties", [code.id]); } catch { this.state.pp = null; }
+    }
+    async setMill() {
+        const l = this.state.line, code = l && l.trade_code, pp = this.state.pp || {};
+        if (!code) { return; }
+        const pick = async (role, label, now) => {
+            const term = window.prompt(`Purchase code ${code.code} (${code.name}): ${label}?`, now ? now.name : "");
+            if (!term || !term.trim()) { return null; }
+            const rows = await this.orm.call(MODEL, "party_search", [role, term.trim()]);
+            const hit = rows.find((r) => r.kind !== "new" && r.name.trim().toLowerCase() === term.trim().toLowerCase()) || rows.find((r) => r.kind !== "new");
+            if (!hit) { this.noMatch(term); return null; }
+            return hit;
+        };
+        const mill = await pick("supplier", "which mill is it bought from", pp.mill);
+        const buyer = await pick("pin", "which company buys it", pp.buyer);
+        if (!mill && !buyer) { return; }
+        try { this.state.pp = await this.call("set_purchase_parties", [code.id, mill, buyer]); this.refresh(); this.toast(`Purchase code ${code.code} remembered.`); } catch { /* shown */ }
+    }
+    setTerm(days) {
+        const l = this.state.line;
+        l.pay_term_days = days; l.due_date = days ? addDays(l.sales_date || localDay(), days) : l.due_date; this.state.lineDirty = true;
+    }
+    setDue(ev) { const l = this.state.line; l.due_date = ev.target.value; l.pay_term_days = 0; this.state.lineDirty = true; }
+    setSalesDate(ev) {
+        const l = this.state.line; l.sales_date = ev.target.value; this.state.lineDirty = true;
+        if (l.pay_term_days) { l.due_date = addDays(l.sales_date, l.pay_term_days); }
     }
     // a thickness or width that differs from the size printed in the item name ("0.50X1219"): said, and needs a reason
     get sizeDiffers() {
@@ -404,7 +478,9 @@ export class EiDaFeeding extends Component {
                 this.setDa(r.da); this.cancelItemChange(); return;
             }
             this.setDa(r.da);
-            this.state.line.contract_line_id = String(r.contract_line_id);
+            this.state.line.contract_line_id = r.contract_line_id ? String(r.contract_line_id) : "";
+            this.state.line.product_id = r.product_id || row.id; this.state.line.product_name = r.product || row.name;
+            this.state.line.material_desc = "";                  // a new item: its own name, until Edit details changes it
             // the size printed in the item's name decides thickness and width: a new item never keeps the previous item's size
             if (r.dims) { this.state.line.thickness = r.dims.thickness; this.state.line.width = r.dims.width; }
             this.state.itemLook = null; this.state.itemMsg = ""; this.state.error = ""; this.state.itemPrev = null; this.state.lineDirty = true;
@@ -419,8 +495,6 @@ export class EiDaFeeding extends Component {
         const n = this.state.newDa;
         if (!n || this.state.busy) { return; }
         if (!n.name.trim()) { this.state.error = "Type the DA number first."; this.focusSoon("#ei-fd-daname"); return; }
-        if (!n.supplier_id && !n.contract_id) { this.state.error = "Choose the Supplier first."; this.focusSoon("#ei-fd-supplier"); return; }
-        if (!n.purchase_in_id && !n.contract_id) { this.state.error = "Choose Purchased By (Purchase IN) first."; this.focusSoon("#ei-fd-pin"); return; }
         this.state.busy = true; this.state.error = "";
         try {
             if (!force) {
@@ -560,7 +634,9 @@ export class EiDaFeeding extends Component {
                 basic_rate: last.basic_rate ? String(last.basic_rate) : "", sale_offset: String(last.sale_offset || 0), sale_typed: last.sale_typed,
                 sale_rate: String(last.sale_rate || ""), purchase_rate: String(last.purchase_rate || ""), loss_reason: last.loss_reason, rate_note: last.rate_note,
                 customer_id: last.customer && last.customer.id, customer_code_id: last.customer_code && last.customer_code.id,
-                trade_code_id: last.trade_code && last.trade_code.id, pl_code_id: last.pl_code && last.pl_code.id },
+                trade_code_id: last.trade_code && last.trade_code.id, pl_code_id: last.pl_code && last.pl_code.id,
+                product_id: last.product_id, material_desc: last.material_desc, sales_date: last.sales_date, pay_term_days: last.pay_term_days,
+                due_date: last.due_date, gst_code: last.gst_code, segment: last.segment },
         };
         this.focusSoon(".ei-fd-bcount");
     }
@@ -601,8 +677,8 @@ export class EiDaFeeding extends Component {
     async saveBulk() {
         const b = this.state.bulk;
         if (this.state.busy) { return; }
-        if (b.rows.some((r) => (r.coil_no.trim() === "") !== (r.qty === ""))) { this.state.error = "Every row needs both its coil number and its weight (or remove the row)."; return; }
-        const rows = b.rows.filter((r) => r.coil_no.trim()).map((r) => ({ coil_no: r.coil_no.trim(), weight_kg: kgOf(r.qty, b.unit),
+        if (b.rows.some((r) => r.coil_no.trim() !== "" && r.qty === "")) { this.state.error = "A row with a coil number needs its weight (or remove the row)."; return; }
+        const rows = b.rows.filter((r) => r.qty !== "").map((r) => ({ coil_no: r.coil_no.trim(), weight_kg: kgOf(r.qty, b.unit),
             cn_amount: !b.cnOn ? "" : b.sameCn ? b.cnAmount : r.cn_amount, cn_text: !b.cnOn ? "" : b.sameCn ? b.cnText : r.cn_text }));
         this.state.busy = true;
         try {
@@ -667,31 +743,36 @@ export class EiDaFeeding extends Component {
         if (last) {            // the next coil of the same DA usually goes to the same customer with the same codes
             l.customer = last.customer; l.customer_code = last.customer_code; l.trade_code = last.trade_code; l.pl_code = last.pl_code;
             l.method = pickOf(last.method); l.basic_rate = last.basic_rate ? String(last.basic_rate) : l.basic_rate;
+            l.sales_date = last.sales_date || l.sales_date; l.pay_term_days = last.pay_term_days || 0; l.due_date = last.due_date || "";
+            l.gst_code = last.gst_code; l.segment = last.segment;
         }
         const auto = d.auto_codes || {};
         for (const f of ["customer_code", "trade_code", "pl_code"]) { if (!l[f] && auto[f]) { l[f] = auto[f]; } }
         this.state.line = l; this.state.preview = null; this.state.missing = []; this.state.itemMsg = ""; this.state.error = ""; this.state.lineDirty = false; this.state.editDetails = false;
-        this.checkCodes();
+        this.checkCodes(); this.loadPP();
         this.focusSoon(l.contract_line_id ? "#ei-fd-coil" : "#ei-fd-item");
     }
     // a new coil with the repeatable details of an existing one; the coil number, weight and credit note are left empty
     duplicateLine(row) {
         const l = blankLine();
-        Object.assign(l, { contract_line_id: String(row.contract_line_id), grade: row.grade, method: pickOf(row.method),
+        Object.assign(l, { contract_line_id: String(row.contract_line_id), product_id: row.product_id, product_name: row.product, grade: row.grade, method: pickOf(row.method),
+            material_desc: row.material_desc, sales_date: row.sales_date || localDay(), pay_term_days: row.pay_term_days || 0, due_date: row.due_date || "",
+            gst_code: row.gst_code, segment: row.segment,
             basic_rate: row.basic_rate ? String(row.basic_rate) : "", sale_offset: String(row.sale_offset || 0), sale_typed: row.sale_typed,
             sale_rate: row.sale_typed ? String(row.sale_rate || "") : "", purchase_rate: row.method === "direct_no_commission" ? String(row.purchase_rate || "") : "",
             customer: row.customer, customer_code: row.customer_code, trade_code: row.trade_code, pl_code: row.pl_code, rate_note: row.rate_note });
         this.state.line = l; this.state.preview = null; this.state.missing = []; this.state.itemMsg = ""; this.state.lineDirty = true;
-        this.focusSoon("#ei-fd-coil");
-        this.refresh(); this.checkCodes();
+        this.focusSoon("#ei-fd-qty");
+        this.refresh(); this.checkCodes(); this.loadPP();
     }
     editLine(row) {
         this.state.line = { ...blankLine(), ...row, method: pickOf(row.method), contract_line_id: String(row.contract_line_id), weight_kg: String(row.weight_kg || ""),
+            product_name: row.product,
             unit: "MTL", qty: row.weight_kg ? String(parseFloat((row.weight_kg / 1000).toFixed(6))) : "", small_ok: !!(row.weight_kg && row.weight_kg < SMALL_KG),
             basic_rate: row.basic_rate ? String(row.basic_rate) : "", sale_offset: String(row.sale_offset || 0),
             cn_amount: row.cn_amount ? String(row.cn_amount) : "", sale_rate: String(row.sale_rate || ""), purchase_rate: String(row.purchase_rate || "") };
-        this.state.missing = []; this.state.itemMsg = ""; this.state.lineDirty = false; this.state.editDetails = false;
-        this.refresh(); this.checkCodes();
+        this.state.missing = []; this.state.itemMsg = ""; this.state.lineDirty = false; this.state.editDetails = !!row.material_desc;
+        this.refresh(); this.checkCodes(); this.loadPP();
     }
     closeLine(force = false) {
         if (!force && this.state.line && this.state.lineDirty && !window.confirm("Discard the changes to this coil? They are not saved.")) { return false; }
@@ -703,6 +784,7 @@ export class EiDaFeeding extends Component {
         if (fk && this.state.missing.length) { this.state.missing = this.state.missing.filter((m) => m.key !== fk); }
         if (key === "qty") { this.state.line.weight_kg = kgOf(v, this.state.line.unit); this.state.line.small_ok = false; }
         if (key === "contract_line_id" && this.cl && !this.state.line.basic_rate) { this.state.line.basic_rate = String(this.cl.basic_rate || ""); }
+        if (key === "material_desc" || key === "d1" || key === "d2" || key === "d3" || key === "gst_code" || key === "segment" || key === "inv_number" || key === "inv_date" || key === "coil_no") { return; }
         this.refresh();
     }
     setUnit(unit) {
@@ -719,17 +801,20 @@ export class EiDaFeeding extends Component {
     }
     payload() {
         const l = this.state.line;
-        return { contract_line_id: l.contract_line_id, coil_no: l.coil_no, grade: l.grade, thickness: l.thickness, width: l.width, weight_kg: l.weight_kg, method: l.method,
+        return { contract_line_id: l.contract_line_id, product_id: l.product_id, coil_no: l.coil_no, grade: l.grade, thickness: l.thickness, width: l.width, weight_kg: l.weight_kg, method: l.method,
             basic_rate: l.basic_rate, sale_offset: l.sale_offset, sale_typed: l.sale_typed, sale_rate: l.sale_rate, purchase_rate: l.purchase_rate,
             cn_amount: l.cn_amount, cn_text: l.cn_text, loss_reason: l.loss_reason, rate_note: l.rate_note,
-            customer_id: l.customer && l.customer.id, customer_code_id: l.customer_code && l.customer_code.id,
+            material_desc: l.material_desc, d1: l.d1, d2: l.d2, d3: l.d3, gst_code: l.gst_code, sales_date: l.sales_date, pay_term_days: l.pay_term_days,
+            due_date: l.due_date, inv_number: l.inv_number, inv_date: l.inv_date, segment: l.segment,
+            // Sold (OUT) is the sales code's party; a customer picked by name (older coils) is kept when there is no sales code
+            customer_id: !l.customer_code && l.customer ? l.customer.id : false, customer_code_id: l.customer_code && l.customer_code.id,
             trade_code_id: l.trade_code && l.trade_code.id, pl_code_id: l.pl_code && l.pl_code.id, small_weight_ok: !!l.small_ok, size_note: l.size_note || "" };
     }
     refresh() {
         clearTimeout(this.timers.prev);
         this.timers.prev = setTimeout(async () => {
             const l = this.state.line;
-            if (!l || !l.method || !l.contract_line_id || !l.weight_kg) { this.state.preview = null; return; }
+            if (!l || !l.method || !(l.contract_line_id || l.product_id) || !l.weight_kg) { this.state.preview = null; return; }
             this.state.previewBusy = true;
             try { this.state.preview = await this.orm.call(MODEL, "preview", [this.state.da.id, this.payload()]); }
             catch (e) { this.state.preview = { ok: false, error: (e.data && e.data.message) || "Could not work it out." }; }
@@ -747,7 +832,7 @@ export class EiDaFeeding extends Component {
             const r = await this.call("save_line", [this.state.da.id, this.state.line.id || false, this.payload()]);
             this.setDa(r.da);
             const saved = r.da.lines.find((x) => x.id === r.line_id);
-            this.toast(saved && saved.code_issue ? "Saved. Check the code warning before submitting." : `Saved: coil ${saved ? saved.coil_no : ""}, ${saved ? fmt(saved.mtl, 3) : ""} MTL.`,
+            this.toast(saved && saved.code_issue ? "Saved. Check the code warning before submitting." : `Saved: coil ${saved ? saved.line_ref : ""}, ${saved ? fmt(saved.mtl, 3) : ""} MTL.`,
                 saved && saved.code_issue ? "warning" : "success");
             this.state.lineDirty = false;
             if (addNext) { this.newLine(); } else { this.closeLine(true); }
@@ -788,10 +873,10 @@ export class EiDaFeeding extends Component {
         }
         this.state.line[f] = f === "customer" ? { id: row.id, name: row.name } : row; this.state.lineDirty = true;
         this.state.look = { field: null, term: "", rows: [], busy: false }; this.state.error = "";
-        this.refresh(); this.checkCodes();
+        this.refresh(); this.checkCodes(); if (f === "trade_code") { this.loadPP(); }
         this.advanceSoon(`.ei-fd-pick[data-f="${f}"] .ei-fd-link`);
     }
-    clearPick(f) { this.state.line[f] = null; this.refresh(); this.checkCodes(); }
+    clearPick(f) { this.state.line[f] = null; this.refresh(); this.checkCodes(); if (f === "trade_code") { this.state.pp = null; } }
     openLookScroll() { setTimeout(() => { const el = document.querySelector(".ei-fd-look"); if (el) { el.scrollIntoView({ block: "nearest" }); } }, 80); }
     // ------------------------------------------------------------------ codes: checked together, filled by themselves where verified
     checkCodes() {
@@ -804,7 +889,7 @@ export class EiDaFeeding extends Component {
             try { this.state.codeCheck = await this.orm.call(MODEL, "check_codes", [this.state.da.id, v]); } catch { this.state.codeCheck = null; }
         }, 150);
     }
-    useCode(f, o) { this.state.line[f] = o; this.refresh(); this.checkCodes(); }
+    useCode(f, o) { this.state.line[f] = o; this.refresh(); this.checkCodes(); if (f === "trade_code") { this.loadPP(); } }
     async allowPair() {
         const reason = window.prompt("Why are these purchase and P&L codes right for this coil? (kept on the coil)");
         if (!reason || !reason.trim()) { return; }

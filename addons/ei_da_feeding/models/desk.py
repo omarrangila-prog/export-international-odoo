@@ -153,7 +153,7 @@ class EiFeedingDesk(models.AbstractModel):
         if not DA.has_access('read'):
             raise AccessError(_("Your role cannot see delivery advices."))
         rows = DA.search([('state', 'in', ('draft', 'under_review'))], order='write_date desc', limit=60)
-        return {'rows': [{'id': d.id, 'name': d.name, 'parent': d.parent_partner_id.name, 'state': d.state,
+        return {'rows': [{'id': d.id, 'name': d.name, 'parent': d.parent_partner_id.name or _("mill from the purchase code"), 'state': d.state,
                           'state_label': dict(d._fields['state'].selection).get(d.state), 'date': fields.Date.to_string(d.date),
                           'printed': d.printed_customer or '', 'coils': len(d.line_ids), 'mtl': d.total_mtl} for d in rows],
                 'can_create': DA.has_access('create'),
@@ -187,13 +187,19 @@ class EiFeedingDesk(models.AbstractModel):
     def da_create(self, vals):
         if not (vals.get('name') or '').strip():
             raise UserError(_("Type the DO / DA number exactly as printed."))
-        same = [x for x in self.da_find(vals['name']) if str(x['supplier_id']) == str(vals.get('supplier_id') or '')]
+        same = [x for x in self.da_find(vals['name']) if str(x['supplier_id'] or '') == str(vals.get('supplier_id') or '')]
         if same and not vals.get('contract_id'):
-            raise UserError(_("DA %(n)s from %(s)s is already in the system (%(st)s). Open it instead of entering it again.",
-                              n=same[0]['name'], s=same[0]['supplier'], st=same[0]['state_label']))
+            raise UserError(_("DA %(n)s%(s)s is already in the system (%(st)s). Open it instead of entering it again.",
+                              n=same[0]['name'], s=same[0]['supplier'] and _(" from %s", same[0]['supplier']) or '', st=same[0]['state_label']))
         P = self.env['res.partner']
         c = self.env['ei.contract'].browse(int(vals.get('contract_id') or 0)).exists()
         pin = P.browse(int(vals.get('purchase_in_id') or 0)).exists()
+        if not c and not vals.get('supplier_id'):
+            # the client's way (29 Nov 2026): DATE and DA NO only. The mill and the buyer come from the first coil's purchase code.
+            if not self.env['ei.da'].has_access('create'):
+                raise AccessError(_("Your role cannot enter delivery advices."))
+            d = self.env['ei.da'].create({'name': vals['name'].strip(), 'date': vals.get('date') or fields.Date.context_today(self)})
+            return d.id
         if not c:                                   # the usual way: no contract first, only the three parties
             supplier = P.browse(int(vals.get('supplier_id') or 0)).exists()
             if not supplier:
@@ -222,6 +228,101 @@ class EiFeedingDesk(models.AbstractModel):
         return d.id
 
     @api.model
+    def da_rename(self, da_id, name):
+        """Edit DA No on a draft: the coils, codes and dates stay; the same number is never in the system twice."""
+        d = self._da(da_id, write=True)
+        new = (name or '').strip()
+        if not new:
+            raise UserError(_("Type the DA number."))
+        if new == d.name:
+            return self.da_load(d.id)
+        clash = self.env['ei.da'].search([('id', '!=', d.id), ('name', '=ilike', new), ('state', '!=', 'cancelled'),
+                                          ('parent_partner_id', 'in', [d.parent_partner_id.id, False] if d.parent_partner_id else [])] if d.parent_partner_id
+                                         else [('id', '!=', d.id), ('name', '=ilike', new), ('state', '!=', 'cancelled')], limit=1)
+        if clash:
+            raise UserError(_("DA %(n)s is already in the system (%(s)s). Open that one instead.", n=clash.name,
+                              s=dict(clash._fields['state'].selection).get(clash.state)))
+        old = d.name
+        d.write({'name': new})
+        d.message_post(body=_("DA number corrected from %(o)s to %(n)s by %(u)s. Its %(c)s coil(s) are unchanged.",
+                              o=old, n=new, u=self.env.user.name, c=len(d.line_ids)))
+        return self.da_load(d.id)
+
+    @api.model
+    def purchase_parties(self, code_id):
+        """What a purchase code says: the mill it is bought from, the company that buys, and the mill's rate formula."""
+        code = self.env['ei.legacy.code'].browse(int(code_id or 0)).exists()
+        if not code:
+            return None
+        mill, buyer, source = code.purchase_parties()
+        f = mill.sudo().ei_feeding_formula_id if mill else False
+        return {'mill': mill and {'id': mill.id, 'name': mill.display_name} or None,
+                'buyer': buyer and {'id': buyer.id, 'name': buyer.display_name} or None,
+                'source': source or '', 'source_label': dict(code._fields['parties_source'].selection).get(source, ''),
+                'formula': f and {'code': f.code, 'version': f.version, 'approved': f.state == 'approved'} or None}
+
+    @api.model
+    def set_purchase_parties(self, code_id, mill_row=None, buyer_row=None):
+        """The person says which mill / buyer a purchase code means (when the code name does not say it clearly)."""
+        code = self.env['ei.legacy.code'].browse(int(code_id or 0)).exists()
+        if not code:
+            raise UserError(_("Choose the purchase code first."))
+        P = self.env['res.partner']
+        mill = P.browse(self.party_take('supplier', mill_row)['id']) if mill_row else P
+        buyer = P.browse(self.party_take('pin', buyer_row)['id']) if buyer_row else P
+        code.set_purchase_parties(mill, buyer)
+        return self.purchase_parties(code.id)
+
+    def _line_for(self, d, vals, write=False):
+        """The contract line of a coil. A DA that does not know its mill yet takes it, and the buyer, from the purchase code; a DA
+        that knows them refuses a purchase code of another mill. With write=True the DA keeps them."""
+        Code = self.env['ei.legacy.code']
+        cl = d.contract_id.line_ids.filtered(lambda x: x.id == int(vals.get('contract_line_id') or 0))
+        product = self.env['product.product'].browse(int(vals.get('product_id') or 0)).exists() or cl.product_id
+        if not product:
+            raise UserError(ITEM_MSG)
+        code = Code.browse(int(vals['trade_code_id'])).exists() if vals.get('trade_code_id') else Code
+        mill, buyer, _src = code.purchase_parties() if code else (self.env['res.partner'], self.env['res.partner'], False)
+        if d.parent_partner_id:
+            if code and mill and mill != d.parent_partner_id:
+                raise UserError(_("Purchase code %(c)s is bought from %(m)s, but DA %(d)s is from %(s)s. Check the purchase code.",
+                                  c=code.legacy_code, m=mill.display_name, d=d.name, s=d.parent_partner_id.display_name))
+            contract = d.contract_id
+        else:
+            if not code:
+                raise UserError(_("Purchase code: choose it. It tells the mill the coil is bought from and the company that buys it."))
+            if not mill or not buyer:
+                raise UserError(_("Purchase code %(c)s (%(n)s): the system does not know which %(w)s it means yet. Press \"Set the mill\" "
+                                  "beside the code and pick it once; it is remembered for this code.", c=code.legacy_code,
+                                  n=code.original_name, w=_("mill") if not mill else _("buying company")))
+            contract = self.env['ei.contract']._feeding_account(mill, buyer)
+            if write:
+                d.write({'parent_partner_id': mill.id, 'purchase_in_id': buyer.id, 'contract_id': contract.id})
+                opts = self._quota_options(d.parent_partner_id, d.purchase_in_id)
+                if len(opts) == 1 and not d.quota_id:
+                    d.write({'quota_id': opts[0]['id']})
+        if cl and cl.contract_id == contract:
+            return cl
+        if contract.contract_type != 'feeding':
+            line = contract.line_ids.filtered(lambda x: x.product_id == product)[:1]
+            if not line:
+                raise UserError(_("%(p)s is not a material of contract %(c)s.", p=product.display_name, c=contract.name))
+            return line
+        return contract._feeding_line(product)
+
+    def _customer_of(self, vals):
+        """The customer of a coil is the sales code's party (Sold OUT and Sales code are the same thing on the client's screen)."""
+        if vals.get('customer_id'):
+            return self.env['res.partner'].browse(int(vals['customer_id'])).exists()
+        if vals.get('customer_code_id'):
+            code = self.env['ei.legacy.code'].sudo().browse(int(vals['customer_code_id'])).exists()
+            linked = code.linked_model == 'res.partner' and code.linked_res_id and self.env['res.partner'].browse(code.linked_res_id).exists()
+            if linked:                                  # the contact this code is already linked to (never a second one)
+                return linked
+            return self.env['res.partner'].browse(self.party_take('customer', {'kind': 'code', 'id': int(vals['customer_code_id'])})['id'])
+        return self.env['res.partner']
+
+    @api.model
     def da_load(self, da_id):
         d = self._da(da_id)
         att = self.env['ir.attachment'].search([('res_model', '=', 'ei.da'), ('res_id', '=', d.id)], order='id desc')
@@ -240,20 +341,26 @@ class EiFeedingDesk(models.AbstractModel):
                           'thickness': l.coil_thickness or '', 'width': l.coil_width or '', 'sale_amount': l.sale_amount,
                           'purchase_amount': l.purchase_amount,
                           'override': l.code_override_reason or '', 'pair_issue': l._pair_problem(),
-                          'pair_allowed': l.pair_override_reason or '', 'size_note': l.size_note or ''})
+                          'pair_allowed': l.pair_override_reason or '', 'size_note': l.size_note or '',
+                          'product_id': l.product_id.id, 'material_desc': l.material_desc or '', 'd1': l.d1 or '', 'd2': l.d2 or '', 'd3': l.d3 or '',
+                          'gst_code': l.gst_code or '', 'sales_date': l.sales_date and fields.Date.to_string(l.sales_date) or '',
+                          'pay_term_days': l.pay_term_days or 0, 'due_date': l.due_date and fields.Date.to_string(l.due_date) or '',
+                          'inv_number': l.inv_number or '', 'inv_date': l.inv_date and fields.Date.to_string(l.inv_date) or '',
+                          'segment': l.segment or '', 'line_ref': l.line_ref or ''})
         return {
             'id': d.id, 'name': d.name, 'state': d.state, 'state_label': dict(d._fields['state'].selection).get(d.state),
             'editable': d.state == 'draft' and d.has_access('write'), 'parent': d.parent_partner_id.name,
-            'contract': '%s - %s' % (d.contract_id.name, d.contract_id.contract_ref), 'date': fields.Date.to_string(d.date),
+            'contract': d.contract_id and '%s - %s' % (d.contract_id.name, d.contract_id.contract_ref) or '', 'date': fields.Date.to_string(d.date),
+            'parties_known': bool(d.parent_partner_id and d.contract_id),
             'order_datetime': d.order_datetime and fields.Datetime.context_timestamp(self.with_context(tz=self.env.user.tz or 'Asia/Karachi'), d.order_datetime).strftime('%Y-%m-%d %H:%M') or '',
             'ship_date': d.ship_date and fields.Date.to_string(d.ship_date) or '', 'printed_customer': d.printed_customer or '',
-            'currency': d.currency_id.name, 'company_currency': d.company_id.currency_id.name, 'fx_text': d.fx_text or '',
+            'currency': d.currency_id.name or 'PKR', 'company_currency': d.company_id.currency_id.name, 'fx_text': d.fx_text or '',
             'fx_missing': fx is False, 'fx_rate': fx and fx.rate or None,
             'attachments': [{'id': a.id, 'name': a.name, 'mimetype': a.mimetype, 'by': a.create_uid.name, 'can_remove': self._can_remove_doc(d, a)}
                             for a in att],
             'can_attach': d.has_access('write'),
             'quota': d.quota_id and d.quota_id.summary() or None,
-            'quota_options': self._quota_options(d.parent_partner_id, d.purchase_in_id),
+            'quota_options': self._quota_options(d.parent_partner_id, d.purchase_in_id) if d.parent_partner_id else [],
             'can_adjust_quota': self.env['ei.feeding.quota'].can_adjust(),
             'auto_codes': self._auto_codes(d),
             'contract_lines': [{'id': cl.id, 'name': '%s%s' % (cl.product_id.display_name, ' (%s)' % cl.grade if cl.grade else ''),
@@ -265,7 +372,7 @@ class EiFeedingDesk(models.AbstractModel):
             'review_requested': d.review_requested, 'approval_on': self.env['ei.approval.policy'].flow_on('da'),
             'supplier': d.parent_partner_id.display_name, 'purchase_in': d.purchase_in_id.display_name or '',
             'sold_out': d.sold_out_id and {'id': d.sold_out_id.id, 'name': d.sold_out_id.display_name} or None,
-            'is_feeding': d.is_feeding_account, 'total_sale': sum(d.line_ids.mapped('sale_amount')),
+            'is_feeding': d.is_feeding_account or not d.contract_id, 'total_sale': sum(d.line_ids.mapped('sale_amount')),
             'total_purchase': sum(d.line_ids.mapped('purchase_amount')),
             'approved_by': d.approved_by.name or '',
         }
@@ -289,18 +396,18 @@ class EiFeedingDesk(models.AbstractModel):
     def preview(self, da_id, vals):
         """What this coil would give, without saving."""
         d = self._da(da_id)
-        cl = d.contract_id.line_ids.filtered(lambda x: x.id == int(vals.get('contract_line_id') or 0))
-        if not cl:
-            return {'ok': False, 'error': ITEM_MSG}
         try:
+            cl = self._line_for(d, vals)
             r = self.env['ei.da.line']._feed(cl, self._clean(vals))
+        except UserError as e:
+            return {'ok': False, 'error': e.args[0]}
         except fe.FeedingError as e:
             return {'ok': False, 'error': str(e)}
         res = out(r)
         res.update(sale_total=str(fe.money(r['sale_rate'] * r['quantity'])), purchase_total=str(fe.money(r['purchase_rate'] * r['quantity'])))
         code = self.env['ei.legacy.code'].browse(int(vals['customer_code_id'])) if vals.get('customer_code_id') else self.env['ei.legacy.code']
         customer = self.env['res.partner'].browse(int(vals['customer_id'])) if vals.get('customer_id') else self.env['res.partner']
-        res.update(ok=True, currency=d.currency_id.name, base=self._base(d, r),
+        res.update(ok=True, currency=d.currency_id.name or cl.contract_id.currency_id.name or 'PKR', base=self._base(d, r),
                    code_issue=self.env['ei.da.line']._code_problem_for(code.exists(), customer.exists(), d.printed_customer))
         return res
 
@@ -332,13 +439,10 @@ class EiFeedingDesk(models.AbstractModel):
         return {'line_id': line.id, 'da': self.da_load(d.id)}
 
     def _write_line(self, d, line_id, vals):
-        cl = d.contract_id.line_ids.filtered(lambda x: x.id == int(vals.get('contract_line_id') or 0))
-        if not cl:
-            raise UserError(ITEM_MSG)
-        if not (vals.get('coil_no') or '').strip():
-            raise UserError(_("Type the coil number exactly as printed."))
-        if d.line_ids.filtered(lambda x: x.coil_no == vals['coil_no'].strip() and x.id != int(line_id or 0)):
-            raise UserError(_("Coil %s is already on this DA.", vals['coil_no'].strip()))
+        cl = self._line_for(d, vals, write=True)
+        coil = (vals.get('coil_no') or '').strip()       # optional (client, 29 Nov 2026): most coils are fed without one
+        if coil and d.line_ids.filtered(lambda x: x.coil_no == coil and x.id != int(line_id or 0)):
+            raise UserError(_("Coil %s is already on this DA.", coil))
         clean = self._clean(vals)
         size = dims_problem(cl.product_id.display_name, vals.get('thickness'), vals.get('width'))
         if size and not (vals.get('size_note') or '').strip():
@@ -360,7 +464,7 @@ class EiFeedingDesk(models.AbstractModel):
         if r['spread_per_mtl'] < 0 and not (vals.get('loss_reason') or '').strip():
             raise UserError(_("This coil is sold below cost (%s per MTL). Write why; an approver will check it.", r['spread_per_mtl']))
         write = {
-            'contract_line_id': cl.id, 'coil_no': vals['coil_no'].strip(), 'coil_grade': (vals.get('grade') or '').strip() or False,
+            'contract_line_id': cl.id, 'coil_no': coil or False, 'coil_grade': (vals.get('grade') or '').strip() or False,
             'weight_kg': float(clean['weight_kg']), 'mtl': float(r['quantity']), 'feeding_method': clean['feeding_method'],
             'basic_rate': float(clean['basic_rate'] or cl.basic_rate or 0) if r['formula'] else 0.0,
             'sale_offset': float(r['sale_offset'] or 0), 'sale_typed': clean['sale_typed'] if r['formula'] else True,
@@ -370,7 +474,12 @@ class EiFeedingDesk(models.AbstractModel):
             'coil_thickness': (vals.get('thickness') or '').strip() or False, 'coil_width': (vals.get('width') or '').strip() or False,
             'loss_reason': (vals.get('loss_reason') or '').strip() or False, 'rate_note': (vals.get('rate_note') or '').strip() or False,
             'size_note': ((vals.get('size_note') or '').strip() or False) if size else False,
-            'customer_id': int(vals['customer_id']) if vals.get('customer_id') else d.sold_out_id.id or False,
+            'customer_id': self._customer_of(vals).id or d.sold_out_id.id or False,
+            'material_desc': (vals.get('material_desc') or '').strip() or False,
+            'd1': (vals.get('d1') or '').strip() or False, 'd2': (vals.get('d2') or '').strip() or False, 'd3': (vals.get('d3') or '').strip() or False,
+            'gst_code': (vals.get('gst_code') or '').strip() or False, 'segment': (vals.get('segment') or '').strip() or False,
+            'sales_date': vals.get('sales_date') or False, 'inv_number': (vals.get('inv_number') or '').strip() or False,
+            'inv_date': vals.get('inv_date') or False,
             'customer_code_id': int(vals['customer_code_id']) if vals.get('customer_code_id') else False,
             'trade_code_id': int(vals['trade_code_id']) if vals.get('trade_code_id') else False,
             'pl_code_id': int(vals['pl_code_id']) if vals.get('pl_code_id') else False,
@@ -378,6 +487,7 @@ class EiFeedingDesk(models.AbstractModel):
         }
         if write['customer_code_id'] and write['customer_id'] and self.env['ir.config_parameter'].sudo().get_bool('ei_da_feeding.link_codes_on_entry', False):
             self._link_code(self.env['ei.legacy.code'].browse(write['customer_code_id']), self.env['res.partner'].browse(write['customer_id']))
+        write.update(self._due(vals))
         Line = self.env['ei.da.line']
         if line_id:
             line = d.line_ids.filtered(lambda x: x.id == int(line_id))
@@ -391,7 +501,21 @@ class EiFeedingDesk(models.AbstractModel):
             line = Line.create(dict(write, da_id=d.id))
         if line.trade_code_id and line.pl_code_id:
             self.env['ei.code.pair'].record_use(d.parent_partner_id, d.purchase_in_id, line.trade_code_id, line.pl_code_id)
+        if not d.sold_out_id and line.customer_id:
+            d.write({'sold_out_id': line.customer_id.id})
         return line
+
+    def _due(self, vals):
+        """Due date: typed, or the sales date (else today) + 5 / 10 / 20 days. Calendar days, in the company's time zone."""
+        term = int(vals.get('pay_term_days') or 0)
+        if vals.get('due_date') and not term:
+            return {'due_date': vals['due_date'], 'pay_term_days': 0}
+        if term:
+            if term < 0 or term > 365:
+                raise UserError(_("Payment term: 0 to 365 days."))
+            start = fields.Date.to_date(vals.get('sales_date')) or fields.Date.context_today(self)
+            return {'due_date': fields.Date.add(start, days=term), 'pay_term_days': term}
+        return {'due_date': False, 'pay_term_days': 0}
 
     # ------------------------------------------------------------------ codes (24 Nov 2026): filled by themselves, checked together
     def _auto_codes(self, d):
@@ -479,7 +603,8 @@ class EiFeedingDesk(models.AbstractModel):
 
     # ------------------------------------------------------------------ many coils at once (client, 22 Nov 2026)
     SHARED = ('contract_line_id', 'grade', 'thickness', 'width', 'size_note', 'method', 'basic_rate', 'sale_offset', 'sale_typed', 'sale_rate',
-              'purchase_rate', 'loss_reason', 'rate_note', 'customer_id', 'customer_code_id', 'trade_code_id', 'pl_code_id')
+              'purchase_rate', 'loss_reason', 'rate_note', 'customer_id', 'customer_code_id', 'trade_code_id', 'pl_code_id',
+              'product_id', 'material_desc', 'd1', 'd2', 'd3', 'gst_code', 'sales_date', 'pay_term_days', 'due_date', 'inv_number', 'inv_date', 'segment')
 
     @api.model
     def save_lines(self, da_id, shared, rows):
@@ -493,7 +618,7 @@ class EiFeedingDesk(models.AbstractModel):
         seen, twice = set(), []
         for r in rows:
             c = (r.get('coil_no') or '').strip()
-            if c in seen:
+            if c and c in seen:
                 twice.append(c)
             seen.add(c)
         if twice:
@@ -518,7 +643,11 @@ class EiFeedingDesk(models.AbstractModel):
                 'sale_offset': l.sale_offset, 'sale_typed': l.sale_typed, 'sale_rate': l.sale_rate, 'purchase_rate': l.purchase_rate,
                 'cn_amount': l.cn_amount, 'cn_text': l.cn_text or '', 'loss_reason': l.loss_reason or '', 'rate_note': l.rate_note or '', 'size_note': l.size_note or '',
                 'customer_id': l.customer_id.id, 'customer_code_id': l.customer_code_id.id, 'trade_code_id': l.trade_code_id.id,
-                'pl_code_id': l.pl_code_id.id, 'small_weight_ok': True}
+                'pl_code_id': l.pl_code_id.id, 'small_weight_ok': True, 'product_id': l.product_id.id, 'material_desc': l.material_desc or '',
+                'd1': l.d1 or '', 'd2': l.d2 or '', 'd3': l.d3 or '', 'gst_code': l.gst_code or '', 'segment': l.segment or '',
+                'sales_date': l.sales_date and fields.Date.to_string(l.sales_date) or '', 'pay_term_days': l.pay_term_days or 0,
+                'due_date': l.due_date and fields.Date.to_string(l.due_date) or '', 'inv_number': l.inv_number or '',
+                'inv_date': l.inv_date and fields.Date.to_string(l.inv_date) or ''}
 
     @api.model
     def apply_rates(self, da_id, line_ids, rates, confirm=False):
@@ -622,10 +751,15 @@ class EiFeedingDesk(models.AbstractModel):
         product = self.env['product.product'].browse(int(product_id)).exists()
         if not product:
             raise UserError(_("Choose the item."))
-        line = d.contract_id._feeding_line(product)
         size = item_dims(product.display_name)
-        return {'contract_line_id': line.id, 'da': self.da_load(d.id),
-                'dims': size and {'thickness': str(size[0]), 'width': str(size[1])} or None}
+        dims = size and {'thickness': str(size[0]), 'width': str(size[1])} or None
+        if not d.contract_id:              # the mill is not known yet (it comes with the purchase code): keep the item on the coil
+            return {'contract_line_id': False, 'product_id': product.id, 'product': product.display_name, 'da': self.da_load(d.id), 'dims': dims}
+        line = d.contract_id._feeding_line(product) if d.contract_id.contract_type == 'feeding' else \
+            d.contract_id.line_ids.filtered(lambda x: x.product_id == product)[:1]
+        if not line:
+            raise UserError(_("%(p)s is not a material of contract %(c)s.", p=product.display_name, c=d.contract_id.name))
+        return {'contract_line_id': line.id, 'product_id': product.id, 'product': product.display_name, 'da': self.da_load(d.id), 'dims': dims}
 
     @api.model
     def da_delete(self, da_id):
@@ -654,9 +788,9 @@ class EiFeedingDesk(models.AbstractModel):
             raise UserError(_("Add at least one coil first."))
         unsold = d.line_ids.filtered(lambda l: l.feeding_method and not l.customer_id)
         if unsold:
-            raise UserError(_("%(n)s coil(s) are not sold yet (%(c)s). Keep the DA as a draft, and choose Sold (OUT) on them before submitting.",
-                              n=len(unsold), c=', '.join(unsold.mapped(lambda l: l.coil_no or '?'))))
-        pairs = [(l.coil_no, l._pair_problem()) for l in d.line_ids]
+            raise UserError(_("%(n)s coil(s) have no sales code yet (%(c)s). Keep the DA as a draft, and choose the Sales code on them before submitting.",
+                              n=len(unsold), c=', '.join(unsold.mapped(lambda l: l.line_ref or '?'))))
+        pairs = [(l.line_ref, l._pair_problem()) for l in d.line_ids]
         pairs = [(c, p) for c, p in pairs if p]
         if pairs:                                     # codes that contradict the accountant's list never leave the draft unchecked
             raise UserError(_("Coil %(c)s: %(p)s", c=pairs[0][0], p=pairs[0][1]))

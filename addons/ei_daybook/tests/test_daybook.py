@@ -238,3 +238,61 @@ class TestDaybook(TransactionCase):
         with self.assertRaisesRegex(UserError, 'not yet verified'):
             self.R._pending_for(e).with_user(self.checker).action_approve()
         self.assertEqual(e.state, 'submitted')
+
+    # ------------------------------------------------------------------ 29 Nov 2026: Due Payments
+    def _sale(self, name, amount_mtl, due, code=None):
+        """An approved sale of `amount_mtl` MTL at 100,000 / MTL to the customer code, due on `due` (the DA approval itself is tested in
+        ei_da_feeding; here only what Due Payments shows)."""
+        mill = self.env['res.partner'].create({'name': 'TEST MILL ' + name})
+        acc = self.env['ei.contract']._feeding_account(mill, self.env.company.partner_id)
+        prod = self.env['product.product'].create({'name': 'TEST COIL ' + name})
+        d = self.env['ei.da'].sudo().create({'name': name, 'date': '2026-11-20', 'parent_partner_id': mill.id, 'contract_id': acc.id})
+        line = self.env['ei.da.line'].sudo().create({'da_id': d.id, 'contract_line_id': acc._feeding_line(prod).id, 'mtl': amount_mtl,
+                                                    'purchase_rate': 99000, 'sale_rate': 100000, 'customer_code_id': (code or self.party_a).id,
+                                                    'sales_date': '2026-11-20', 'due_date': due})
+        d._sys({'state': 'approved'})
+        return line
+
+    def test_20_due_payments_from_the_due_date_only_what_is_unpaid(self):
+        Due = self.env['ei.due.payment'].with_context(tz='Asia/Karachi')
+        today = Due._today()
+        add = lambda n: str(today.fromordinal(today.toordinal() + n))
+        old = self._sale('DUE-OLD', 2, add(-3))          # 200,000 overdue
+        now = self._sale('DUE-NOW', 1, add(0))            # 100,000 due today
+        later = self._sale('DUE-LATER', 5, add(5))        # 500,000 not yet due: in the ledger, not in Due Payments
+        row = lambda l: Due.search([('line_id', '=', l.id)])
+        self.assertEqual((row(old).status, row(now).status, row(later).status), ('overdue', 'due_today', 'not_due'))
+        due_now = Due.search([('status', 'in', ['due_today', 'overdue'])]).mapped('line_id')
+        self.assertIn(old, due_now); self.assertIn(now, due_now); self.assertNotIn(later, due_now)
+        # 250,000 received from the customer: the oldest sale is paid, the next is half paid; nothing new is created
+        self.approve(self.entry(amount=250000, credit_code_id=self.party_a.id, debit_code_id=self.bank_a.id, date=add(-1)))
+        self.assertEqual((row(old).status, row(old).outstanding), ('paid', 0))
+        self.assertEqual((row(now).received, row(now).outstanding, row(now).partly_paid), (50000, 50000, True))
+        self.assertEqual((row(later).received, row(later).status), (0, 'not_due'))
+        self.assertEqual(Due.search_count([('line_id', 'in', (old | now | later).ids)]), 3)       # still the same three sales
+        # paid early: the sale that is not due yet never becomes due once paid
+        self.approve(self.entry(amount=550000, credit_code_id=self.party_a.id, debit_code_id=self.bank_b.id, date=add(-1)))
+        self.assertEqual((row(now).status, row(later).status, row(later).outstanding), ('paid', 'paid', 0))
+
+    # a due date corrected after approval: an approver only, with a reason written on the DA; the sale is not posted again
+    def test_21_due_date_correction_is_an_approvers_and_recorded(self):
+        Due = self.env['ei.due.payment'].with_context(tz='Asia/Karachi')
+        today = Due._today()
+        add = lambda n: today.fromordinal(today.toordinal() + n)
+        line = self._sale('DUE-FIX', 1, str(add(-2)))
+        self.assertEqual(Due.search([('line_id', '=', line.id)]).status, 'overdue')
+        moves = self.env['account.move'].search_count([])
+        with self.assertRaisesRegex(UserError, 'Only an approver'):
+            line.with_user(self.maker).change_due_date(add(10), 'customer asked')
+        with self.assertRaisesRegex(UserError, 'Write why'):
+            line.change_due_date(add(10), ' ')
+        approver = self.env['res.users'].with_context(no_reset_password=True).create({
+            'name': 'TEST due approver', 'login': 'tdb_due_ap', 'company_id': self.env.company.id,
+            'company_ids': [Command.set([self.env.company.id])],
+            'group_ids': [Command.set([self.env.ref('ei_contract_da.group_ei_contract_approver').id, self.env.ref('ei_legacy_master.group_ei_user').id])]})
+        line.with_user(approver).change_due_date(add(10), 'TEST: terms agreed again')
+        self.assertEqual(line.due_date, add(10))
+        self.assertEqual(Due.search([('line_id', '=', line.id)]).status, 'not_due')
+        self.assertTrue(any('TEST: terms agreed again' in (m.body or '') for m in line.da_id.message_ids))
+        self.assertEqual(self.env['account.move'].search_count([]), moves)           # no second sale, no posting
+        self.assertEqual(Due.search_count([('line_id', '=', line.id)]), 1)

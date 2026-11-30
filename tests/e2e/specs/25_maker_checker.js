@@ -27,7 +27,7 @@ module.exports = {
       await p.locator('.ei-fd-attachbtn').click(); await p.locator('.ei-fd-docpop input.ei-fd-docfile').setInputFiles(synthPdf()); await p.waitForTimeout(1500); await p.locator('.ei-fd-docpop').getByRole('button', { name: 'Close' }).click(); await p.waitForTimeout(1500);
       if (await p.getByRole('button', { name: 'Add Coil' }).count()) await p.getByRole('button', { name: 'Add Coil' }).click(); await p.waitForSelector('#ei-fd-qty');
       await p.fill('#ei-fd-coil', 'MC-1'); await (await p.locator('.ei-fd-unit button', { hasText: 'kg' }).click(), p.locator('#ei-fd-qty')).fill(kg);
-      for (const [label, term, row] of [['Sold (OUT)', 'Rehman', null], ['Sales code', 'D.01', 'D.01']]) {
+      for (const [label, term, row] of [['Sales code', 'D.01', 'D.01']]) {
         await p.locator('.ei-fd-pick', { hasText: label }).getByRole('button', { name: /Choose|Change/ }).first().click();
         await p.locator('#ei-fd-look').pressSequentially(term, { delay: 40 }); await p.waitForTimeout(1200);
         await p.locator('.ei-fd-lookrows button', row ? { hasText: row } : {}).first().click(); await p.waitForTimeout(400);

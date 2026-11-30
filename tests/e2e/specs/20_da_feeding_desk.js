@@ -74,13 +74,13 @@ module.exports = {
     if (await p.getByRole('button', { name: 'Add Coil' }).count()) await p.getByRole('button', { name: 'Add Coil' }).click(); await p.waitForSelector('#ei-fd-qty');
     await p.fill('#ei-fd-coil', 'E2E-COIL-1');
     await (await p.locator('.ei-fd-unit button', { hasText: 'kg' }).click(), p.locator('#ei-fd-qty')).fill('4574');
-    ctx.check((await p.locator('.ei-fd-editor .ei-fd-hint').first().innerText()).includes('4.574'), '2 4,574 kg shows as 4.574 MTL straight away');
+    ctx.check((await p.locator('.ei-fd-qty .ei-fd-hint').first().innerText()).includes('4.574'), '2 4,574 kg shows as 4.574 MTL straight away');
     const pick = async (label, term) => {
       await p.locator('.ei-fd-pick', { hasText: label }).getByRole('button', { name: /Choose|Change/ }).first().click();
       await p.fill('#ei-fd-look', term); await p.waitForTimeout(700);
       await p.locator('.ei-fd-lookrows button').first().click(); await p.waitForTimeout(300);
     };
-    await pick('Sold (OUT)', 'Rehman');
+    // Sold (OUT) is the sales code's party since 29 Nov 2026 (no separate picker)
     await pick('Sales code', '1.2');
     await p.getByRole('radio', { name: /Commission based/ }).click();
     await p.locator('.ei-fd-editor .ei-fd-field:has-text("Credit note on this coil") input').fill('1000');

@@ -80,8 +80,8 @@ module.exports = {
     const coilVal = await p.locator('#ei-fd-coil').inputValue(), qtyVal = await p.locator('#ei-fd-qty').inputValue();
     const pr = await p.locator('.ei-fd-editor .ei-fd-field', { hasText: 'Purchase rate / MTL' }).locator('input').inputValue();
     const sr = await p.locator('.ei-fd-editor .ei-fd-field', { hasText: 'Sale rate / MTL' }).locator('input').inputValue();
-    ctx.check(coilVal === '' && qtyVal === '' && /DEMO HR/.test(ed) && /D\.01/.test(ed) && /Rehman/.test(ed) && pr === '229500' && sr === '230500',
-      'B1 Copy Previous: item, Sold OUT, codes, method and both rates are copied; coil number and weight are empty', JSON.stringify({ coilVal, qtyVal, pr, sr }));
+    ctx.check(coilVal === '' && qtyVal === '' && /DEMO HR/.test(ed) && /D\.01/.test(ed) && pr === '229500' && sr === '230500',
+      'B1 Copy Previous: item, codes (the sales code is the Sold OUT), method and both rates are copied; coil number and weight are empty', JSON.stringify({ coilVal, qtyVal, pr, sr }));
     await p.fill('#ei-fd-coil', 'BK-02'); await p.fill('#ei-fd-qty', '5.12'); await p.waitForTimeout(1300);
     await p.getByRole('button', { name: 'Save Entry' }).click(); await p.waitForTimeout(1800);
     const b2 = (await lines(DA_A, [['coil_no', '=', 'BK-02']]))[0];
@@ -128,6 +128,7 @@ module.exports = {
     const tick = async (coil) => p.locator('.ei-fd-table tbody tr', { hasText: coil }).first().locator('.ei-fd-selrow').check();
     const five = ['BD-01', 'BD-02', 'BD-03', 'BD-04', 'BD-05'];
     for (const c of five) await tick(c);
+    await p.waitForFunction(() => /5 coil/.test((document.querySelector('.ei-fd-ratebar .ei-fd-step') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
     ctx.check(/5 coil/.test(await txt('.ei-fd-ratebar .ei-fd-step')), 'E1 five rows selected: the "Apply Rate to Selected" bar opens');
     await p.locator('.ei-fd-rpurchase').fill('230000'); await p.locator('.ei-fd-rapply').click(); await p.waitForSelector('.ei-fd-rconfirm');
     const conf = await txt('.ei-fd-rconfirm');
@@ -137,6 +138,7 @@ module.exports = {
     await p.locator('.ei-fd-ryes').click(); await p.waitForTimeout(2000);
     ctx.check((await lines(DA_A, [['coil_no', 'in', five]])).every((l) => l.purchase_rate === 230000), 'E3 the (wrong) rate 230,000 is on the 5 selected coils');
     for (const c of five) await tick(c);
+    await p.waitForFunction(() => /5 coil/.test((document.querySelector('.ei-fd-ratebar .ei-fd-step') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
     await p.locator('.ei-fd-rpurchase').fill('229500'); await p.locator('.ei-fd-rapply').click(); await p.waitForSelector('.ei-fd-rconfirm'); await p.locator('.ei-fd-ryes').click(); await p.waitForTimeout(2000);
     const fixedRows = await lines(DA_A, [['coil_no', 'in', five]]), others = await lines(DA_A, [['coil_no', 'not in', five]]);
     ctx.check(fixedRows.every((l) => l.purchase_rate === 229500 && l.sale_rate === 231000) && others.every((l) => l.purchase_rate === 229500)

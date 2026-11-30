@@ -1,0 +1,33 @@
+// Online Feeding / Cash Book short screen (29 Nov 2026). Scrolls inside itself with its scrollbar always shown (theme.scss rule).
+.ei-db { background: var(--ei-bg); height: 100%; }
+.ei-db-page { max-width: 1500px; margin: 0 auto; padding: 18px 24px 40px; width: 100%; box-sizing: border-box; }
+.ei-db-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.ei-db-title { font-size: 28px; font-weight: 800; letter-spacing: -.02em; margin: 0; color: var(--ei-ink); }
+.ei-db-sub, .ei-db-muted { color: var(--ei-muted); margin: 2px 0 0; font-size: 13.5px; }
+.ei-db-split { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1180px) { .ei-db-split { grid-template-columns: minmax(0, 1fr); } }
+.ei-db-card { background: var(--ei-card); border: 1px solid var(--ei-line); border-radius: 16px; padding: 16px 18px; box-shadow: var(--ei-shadow); min-width: 0; }
+.ei-db-h2 { font-size: 17px; font-weight: 700; margin: 0 0 10px; }
+.ei-db-grid { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 8px; }
+.ei-db-f { display: flex; flex-direction: column; gap: 4px; flex: 1 1 200px; min-width: 0; margin: 0;
+    > span { font-size: 13px; font-weight: 600; color: var(--ei-muted); } &.is-wide { flex-basis: 100%; } }
+.ei-db-in { border: 1px solid var(--ei-line-strong); border-radius: 10px; padding: 9px 12px; font-size: 15px; background: var(--ei-card); color: var(--ei-text); min-width: 0; width: 100%;
+    &:focus { outline: none; border-color: var(--ei-primary); box-shadow: 0 0 0 3px var(--ei-primary-soft); } &.is-num { text-align: right; font-variant-numeric: tabular-nums; } }
+.ei-db-side { border-top: 1px solid var(--ei-line); padding-top: 10px; margin-top: 6px; display: flex; flex-wrap: wrap; gap: 10px; }
+.ei-db-picked { padding: 9px 12px; border-radius: 10px; background: var(--ei-surface-2); }
+.ei-db-num { font-variant-numeric: tabular-nums; }
+.ei-db-rows { list-style: none; margin: 4px 0 0; padding: 4px; border: 1px solid var(--ei-line); border-radius: 10px; max-height: 220px; overflow-y: auto;
+    button { width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 8px; color: var(--ei-text);
+        &:hover, &:focus { background: var(--ei-primary-soft); outline: none; } } }
+.ei-db-link { border: 0; background: none; padding: 0 4px; color: var(--ei-primary); font-weight: 600; text-decoration: underline; &.is-danger { color: var(--ei-bad); } }
+.ei-db-chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--ei-surface-2); color: var(--ei-muted);
+    &.is-approved { background: var(--ei-ok-soft); color: var(--ei-ok); } &.is-submitted { background: var(--ei-info-soft); color: var(--ei-info); } }
+.ei-db-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.ei-db-spacer { flex: 1 1 auto; }
+.ei-db-error { color: var(--ei-bad); background: var(--ei-bad-soft); border: 1px solid var(--ei-bad-line); border-radius: 10px; padding: 8px 12px; margin: 10px 0 0; white-space: pre-line; }
+.ei-db-warn { color: var(--ei-warn); margin: 8px 0 0; }
+.ei-db-tablewrap { overflow-x: auto; }
+.ei-db-table { width: 100%; border-collapse: collapse; font-size: 14px;
+    th, td { padding: 8px 8px; border-bottom: 1px solid var(--ei-line); text-align: left; vertical-align: top; }
+    th { font-size: 12.5px; color: var(--ei-muted); } .is-r { text-align: right; } tr.is-sel { background: var(--ei-primary-soft); } }
+.ei-db-acts { white-space: nowrap; }

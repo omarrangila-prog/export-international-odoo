@@ -29,7 +29,7 @@ module.exports = {
         if (await p.getByRole('button', { name: 'Add Coil' }).count()) await p.getByRole('button', { name: 'Add Coil' }).click(); await p.waitForSelector('#ei-fd-qty');
         await p.fill('#ei-fd-coil', name + '-C1');
         await (await p.locator('.ei-fd-unit button', { hasText: 'kg' }).click(), p.locator('#ei-fd-qty')).fill('4574');
-        for (const [label, term] of [['Sold (OUT)', 'Rehman'], ['Sales code', 'D.01']]) {
+        for (const [label, term] of [['Sales code', 'D.01']]) {
           await p.locator('.ei-fd-pick', { hasText: label }).getByRole('button', { name: /Choose|Change/ }).first().click();
           await p.fill('#ei-fd-look', term); await p.waitForTimeout(700); await p.locator('.ei-fd-lookrows button').first().click(); await p.waitForTimeout(300);
         }

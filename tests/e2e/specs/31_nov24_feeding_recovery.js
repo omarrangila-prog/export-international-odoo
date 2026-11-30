@@ -57,8 +57,8 @@ module.exports = {
     await typeEnter('Rehman');
     await p.waitForSelector('#ei-fd-item, #ei-fd-coil', { timeout: 20000 }); await p.waitForTimeout(900);
     const cust = await txt('.ei-fd-pick[data-f="customer"]');
-    ctx.check(/Rehman/.test(cust) && /from the DA/.test(cust) && !(await p.locator('.ei-fd-pick[data-f="customer"] > button').count()),
-      'R06 the coil shows Sold To from the DA ("from the DA", Change for this coil); no second empty customer picker', cust);
+    ctx.check(!(await p.locator('.ei-fd-pick[data-f="customer"]').count()) && /D\.01/.test(await txt('.ei-fd-pick[data-f="customer_code"]')),
+      'R06 (29 Nov) no separate Sold To / Sold OUT picker on the coil: the sales code is the Sold OUT', cust || '(no customer picker)');
     ctx.check(/D\.01/.test(await txt('.ei-fd-pick[data-f="customer_code"]')), 'R08 the sales code D.01 is filled by itself from Rehman\'s verified code link (nothing typed)', await txt('.ei-fd-pick[data-f="customer_code"]'));
     await ctx.shot(p, '31_R06_inherited_sold_to');
 
@@ -71,8 +71,8 @@ module.exports = {
     await p.fill('#ei-fd-qty', '5.724');
     await p.getByRole('button', { name: 'Save Entry' }).click(); await p.waitForTimeout(900);
     const miss = await txt('.ei-fd-missing');
-    ctx.check(/Item: .* is typed but not chosen/.test(miss) && /Coil No/.test(miss) && /Method/.test(miss) && await focused() === 'ei-fd-item' && !/contract line/i.test(miss),
-      'R17 Save lists exactly what is missing (item, coil no, method) beside Save, jumps to the first one, and never says "contract line"', miss + ' | focus ' + await focused());
+    ctx.check(/Item: .* is typed but not chosen/.test(miss) && !/Coil No/.test(miss) && /Method/.test(miss) && await focused() === 'ei-fd-item' && !/contract line/i.test(miss),
+      'R17 Save lists exactly what is missing (item, method; Coil No is optional since 29 Nov) beside Save, jumps to the first one, and never says "contract line"', miss + ' | focus ' + await focused());
     await ctx.shot(p, '31_R17_missing_list');
     await p.locator('#ei-fd-item').fill(''); await p.locator('#ei-fd-item').click(); await typeEnter('DEMO HR');
     ctx.check(/DEMO HR/.test(await txt('.ei-fd-item .ei-fd-picked')) && !(await p.locator('.ei-fd-item .ei-fd-ferr').count()) && await count('product.product', []) === prodsBefore,
@@ -112,18 +112,12 @@ module.exports = {
     await p.reload(); await p.waitForSelector('.ei-fd-darow'); await p.locator('.ei-fd-darow', { hasText: DA }).first().click(); await p.waitForSelector('.ei-fd-table');
     ctx.check(new RegExp(`C-${stamp}`).test(await txt('.ei-fd-table')) && /5\.724/.test(await txt('.ei-fd-table')), 'R19 reopened: the coil and its weight are there', await txt('.ei-fd-table tbody'));
 
-    // R07: Sold To changed on the draft: the person chooses which coils follow
+    // R07 (29 Nov): no Sold To change on the DA any more; a copied coil keeps the sales code, so its customer comes from that code
     await p.getByRole('button', { name: 'Copy Previous' }).click(); await p.waitForSelector('#ei-fd-coil'); await p.fill('#ei-fd-coil', `C2-${stamp}`); await p.fill('#ei-fd-qty', '4.574'); await p.waitForTimeout(1200);
     await p.getByRole('button', { name: 'Save Entry' }).click(); await p.waitForTimeout(1800);
-    await p.locator('.ei-fd-soldchange').click(); await p.locator('#ei-fd-soldnew').click(); await typeEnter('Noor');
-    const choice = await txt('.ei-fd-soldbox');
-    ctx.check(/Which coils follow/.test(choice) && /Also the 2 coil\(s\) sold to DEMO Customer - Rehman Traders/.test(choice) && /Only coils added from now on/.test(choice), 'R07 changing Sold To asks: also the 2 coils sold to Rehman, or only new coils', choice);
-    await p.locator('.ei-fd-soldnewonly').click(); await p.waitForTimeout(1500);
-    const after7 = await admin.rpc('ei.da.line', 'search_read', [[['da_id.name', '=', DA]], ['customer_id']]);
-    const head7 = await one('ei.da', [['name', '=', DA]], ['sold_out_id']);
-    ctx.check(/Noor/.test(head7.sold_out_id[1]) && after7.every((l) => /Rehman/.test(l.customer_id[1])), '"Only coils added from now on": Sold To is Noor; the two saved coils keep Rehman (no silent rewrite)', JSON.stringify(after7));
-    await p.locator('.ei-fd-soldchange').click(); await p.locator('#ei-fd-soldnew').click(); await typeEnter('Rehman'); await p.waitForTimeout(400);
-    await p.locator('.ei-fd-soldall').click(); await p.waitForTimeout(1500);
+    const after7 = await admin.rpc('ei.da.line', 'search_read', [[['da_id.name', '=', DA]], ['customer_id', 'customer_code_id']]);
+    ctx.check(!(await p.locator('.ei-fd-soldchange').count()) && after7.length === 2 && after7.every((l) => l.customer_id && /Rehman/.test(l.customer_id[1]) && l.customer_code_id[1].includes('D.01')),
+      'R07 (29 Nov) the customer of every coil is its sales code (D.01 = Rehman); no separate Sold To to change on the DA', JSON.stringify(after7));
 
     // R20 + R27: submitted, a different person approves, the From -> To trace shows it
     m = s.mark();

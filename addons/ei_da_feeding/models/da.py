@@ -104,11 +104,33 @@ class EiDaLine(models.Model):
     pl_code_id = fields.Many2one('ei.legacy.code', string='P&L code', domain="[('source_sheet_key', '=', 'PROFIT & LOSS')]")
     size_note = fields.Char("Why this coil's size differs from the item", help="Edit details (25 Nov 2026): a coil whose thickness or width "
                             "differs from the size printed in the item name is saved only with this reason, which stays on the coil.")
+    # the FoxPro DA screen, field for field (client, 29 Nov 2026)
+    material_desc = fields.Char('Item description (this coil)', help="Edit details: the item's name as it is for this coil (a "
+                                "spelling corrected, a description added). The item itself is not renamed.")
+    d1 = fields.Char('D-1', help="As typed on the FoxPro DA screen. Kept as typed; its meaning is not interpreted.")
+    d2 = fields.Char('D-2', help="As typed on the FoxPro DA screen. Kept as typed; its meaning is not interpreted.")
+    d3 = fields.Char('D-3', help="As typed on the FoxPro DA screen. Kept as typed; its meaning is not interpreted.")
+    gst_code = fields.Char('GST code', help="The legacy GST code as typed (0.00 = none). Not a tax rate.")
+    sales_date = fields.Date('Sales date')
+    pay_term_days = fields.Integer('Payment term (days)', help="5, 10, 20 days, or 0 when a due date is typed.")
+    due_date = fields.Date('Due date', index=True, help="When the customer must pay. The sale is in the customer ledger from approval; "
+                           "it appears in Due Payments on this date if still unpaid.")
+    inv_number = fields.Char('Inv. number')
+    inv_date = fields.Date('Inv. date')
+    segment = fields.Char('Segment')
+    line_ref = fields.Char('Line ref.', compute='_compute_line_ref', help="The coil's own number on the DA when no coil number is printed.")
     code_override_reason = fields.Char('Why the printed name may differ', readonly=True)
     code_override_by = fields.Many2one('res.users', readonly=True)
     code_issue = fields.Char(compute='_compute_code_issue')
 
     _coil_uniq = models.Constraint('unique(da_id, coil_no)', 'This coil number is already on this DA.')
+
+    @api.depends('da_id.line_ids')
+    def _compute_line_ref(self):
+        for l in self:
+            ids = l.da_id.line_ids.sorted('id').ids
+            n = ids.index(l.id) + 1 if l.id in ids else 0
+            l.line_ref = l.coil_no or ('%s/%s' % (l.da_id.name or '', n) if n else False)
 
     @api.depends('purchase_rate', 'sale_rate', 'mtl')
     def _compute_spread(self):
@@ -190,6 +212,8 @@ class EiDaLine(models.Model):
 
     # ---------------------------------------------------------------- calculation
     def _formula_for(self, cl, lab=False):
+        if not cl.formula_id:
+            cl._adopt_mill_formula()
         f = cl.formula_id
         if not f:
             if cl.contract_id.contract_type == 'feeding':
@@ -265,9 +289,24 @@ class EiDaLine(models.Model):
             return False
         return super()._needs_rate_note()
 
+    def change_due_date(self, due_date, reason):
+        """A due date corrected after the DA is approved: only by an approver, with a reason, written on the DA. The sale itself is
+        not touched (no second sale, no new posting): only the day it falls due changes."""
+        if not (reason or '').strip():
+            raise UserError(_("Write why the due date changes."))
+        if not self.env.user.has_group('ei_contract_da.group_ei_contract_approver'):
+            raise UserError(_("Only an approver can change the due date of an approved sale."))
+        for l in self:
+            old = l.due_date
+            l.with_context(ei_system=True).write({'due_date': due_date, 'pay_term_days': 0})
+            l.da_id.message_post(body=_("Due date of coil %(c)s changed from %(o)s to %(n)s by %(u)s: %(r)s", c=l.line_ref,
+                                        o=old or '-', n=l.due_date or '-', u=self.env.user.name, r=reason.strip()))
+        return True
+
     def write(self, vals):
         locked = {'coil_no', 'weight_kg', 'feeding_method', 'basic_rate', 'sale_offset', 'cn_amount', 'cn_text', 'customer_code_id',
-                  'trade_code_id', 'pl_code_id', 'loss_reason', 'feeding_calc', 'sale_typed'}
+                  'trade_code_id', 'pl_code_id', 'loss_reason', 'feeding_calc', 'sale_typed', 'material_desc', 'd1', 'd2', 'd3', 'gst_code',
+                  'sales_date', 'pay_term_days', 'due_date', 'segment'}
         if locked & set(vals) and any(r.da_id.state != 'draft' for r in self) and not self.env.context.get('ei_system'):
             raise UserError(_("The DA is not a draft; amend it instead."))
         if {'customer_code_id', 'customer_id'} & set(vals) and not self.env.context.get('ei_system'):

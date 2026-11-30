@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Due Payments (client, 29 Nov 2026): approved sales that are due, with what is still owed. Read-only; opens the DA. -->
+    <record id="ei_due_payment_list" model="ir.ui.view">
+        <field name="name">ei.due.payment.list</field>
+        <field name="model">ei.due.payment</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" decoration-danger="status == 'overdue'" decoration-warning="status == 'due_today'"
+                  decoration-muted="status == 'paid'">
+                <field name="due_date"/>
+                <field name="status" widget="badge" decoration-danger="status == 'overdue'" decoration-warning="status == 'due_today'"
+                       decoration-success="status == 'paid'" decoration-info="status == 'not_due'"/>
+                <field name="days_over" optional="show"/>
+                <field name="code_id"/>
+                <field name="customer_id" optional="show"/>
+                <field name="da_id"/>
+                <field name="line_ref" optional="show"/>
+                <field name="sales_date" optional="show"/>
+                <field name="pay_term_days" optional="hide"/>
+                <field name="amount" sum="Sales"/>
+                <field name="received" sum="Received"/>
+                <field name="outstanding" sum="Outstanding"/>
+                <field name="partly_paid" optional="show" widget="boolean"/>
+                <field name="currency_id" column_invisible="1"/>
+                <button name="action_open_da" type="object" string="Open DA" icon="fa-external-link"/>
+            </list>
+        </field>
+    </record>
+    <record id="ei_due_payment_search" model="ir.ui.view">
+        <field name="name">ei.due.payment.search</field>
+        <field name="model">ei.due.payment</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="code_id" string="Sales code or customer"/>
+                <field name="customer_id"/>
+                <field name="da_id"/>
+                <filter name="f_due" string="Due now (today and overdue, unpaid)" domain="[('status', 'in', ['due_today', 'overdue'])]"/>
+                <filter name="f_today" string="Due today" domain="[('status', '=', 'due_today')]"/>
+                <filter name="f_over" string="Overdue" domain="[('status', '=', 'overdue')]"/>
+                <filter name="f_notdue" string="Not yet due" domain="[('status', '=', 'not_due')]"/>
+                <separator/>
+                <filter name="f_part" string="Partly paid" domain="[('partly_paid', '=', True)]"/>
+                <filter name="f_paid" string="Paid" domain="[('status', '=', 'paid')]"/>
+                <group>
+                    <filter name="g_code" string="Customer code" context="{'group_by': 'code_id'}"/>
+                    <filter name="g_due" string="Due date" context="{'group_by': 'due_date:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+    <record id="ei_due_payment_action" model="ir.actions.act_window">
+        <field name="name">Due Payments</field>
+        <field name="res_model">ei.due.payment</field>
+        <field name="view_mode">list</field>
+        <field name="search_view_id" ref="ei_due_payment_search"/>
+        <field name="context">{'search_default_f_due': 1}</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">Nothing is due today</p>
+            <p>An approved sale appears here from its due date while it is unpaid. Remove the "Due now" filter to see every sale, paid or not yet due.</p></field>
+    </record>
+    <!-- the short FoxPro-style screens for Online Feeding and Cash Book (client, 29 Nov 2026); the lists stay one click away -->
+    <record id="ei_daybook_desk_online" model="ir.actions.client">
+        <field name="name">Online Feeding</field><field name="tag">ei_daybook_desk</field><field name="context">{'ei_kind': 'online'}</field>
+    </record>
+    <record id="ei_daybook_desk_cash" model="ir.actions.client">
+        <field name="name">Cash Book</field><field name="tag">ei_daybook_desk</field><field name="context">{'ei_kind': 'cash'}</field>
+    </record>
+    <record id="menu_ei_top_online" model="ir.ui.menu"><field name="action" ref="ei_daybook_desk_online"/></record>
+    <menuitem id="menu_ei_cash_desk" name="Cash Book (quick entry)" parent="menu_ei_top_cash" action="ei_daybook_desk_cash" sequence="5"/>
+    <menuitem id="menu_ei_online_list" name="Online entries (list)" parent="menu_ei_top_entries" action="ei_daybook_online_action" sequence="6"/>
+    <menuitem id="menu_ei_ledger_due" name="Due Payments" parent="ei_da_feeding.menu_ei_ledgers" action="ei_due_payment_action" sequence="15"/>
+</odoo>

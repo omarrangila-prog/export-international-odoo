@@ -1,6 +1,6 @@
 {
     'name': 'Export International - Online Feeding and Cash Book',
-    'version': '20.0.1.0.2',
+    'version': '20.0.1.0.3',
     'category': 'Accounting',
     'summary': 'Two-sided entries in the old codes (credit code, debit code, amount), as fed in the old system: online bank feeding, '
                'cash book, balance brought forward; maker-checker, ledgers by code and a printed day book. PKR only.',
@@ -13,7 +13,15 @@
         'report/daybook_report.xml',
         'views/daybook_views.xml',
         'views/menus.xml',
+        'views/due_views.xml',
     ],
+    'assets': {
+        'web.assets_backend': [
+            'ei_daybook/static/src/desk/daybook_desk.js',
+            'ei_daybook/static/src/desk/daybook_desk.xml',
+            'ei_daybook/static/src/desk/daybook_desk.scss',
+        ],
+    },
     'post_init_hook': 'post_init_hook',
     'installable': True,
 }

@@ -49,14 +49,9 @@ class EiContract(models.Model):
                                     p=purchase_in.display_name, u=self.env.user.name))
         return self.browse(acc.id)
 
-    def _feeding_line(self, product):
-        """The account's line for one material (found, or opened). Its formula is the mill's approved feeding formula."""
+    def _mill_formula(self):
+        """The mill's approved feeding formula and its parameters (from the formula's first signed test case)."""
         self.ensure_one()
-        if self.contract_type != 'feeding':
-            raise UserError(_("%s is a signed contract; its materials are fixed.", self.name))
-        line = self.line_ids.filtered(lambda l: l.product_id == product)[:1]
-        if line:
-            return line
         f = self.parent_partner_id.sudo().ei_feeding_formula_id
         f = f if f and f.state == 'approved' else self.env['ei.formula.definition']
         params = {}
@@ -68,6 +63,18 @@ class EiContract(models.Model):
                 params = {}
             for k in f._param_names():
                 params.setdefault(k, '0')
+        return f, params
+
+    def _feeding_line(self, product):
+        """The account's line for one material (found, or opened). Its formula is the mill's approved feeding formula."""
+        self.ensure_one()
+        if self.contract_type != 'feeding':
+            raise UserError(_("%s is a signed contract; its materials are fixed.", self.name))
+        line = self.line_ids.filtered(lambda l: l.product_id == product)[:1]
+        if line:
+            line._adopt_mill_formula()
+            return line
+        f, params = self._mill_formula()
         return self.env['ei.contract.line'].sudo().with_context(ei_system=True).create({
             'contract_id': self.id, 'product_id': product.id, 'ordered_mtl': 0.001, 'formula_id': f.id or False,
             'cost_class': 'commission' if f else 'direct',
@@ -135,3 +142,19 @@ class EiDaLine(models.Model):
     def _compute_sold_status(self):
         for l in self:
             l.sold_status = 'sold' if l.customer_id else 'unsold'
+
+
+class EiContractLine(models.Model):
+    _inherit = 'ei.contract.line'
+
+    def _adopt_mill_formula(self):
+        """A feeding-account line opened while its mill had no approved formula never got one, so Commission based stayed
+        greyed out for that material even after the formula was approved (client's recording, 26 Nov 2026). Such a line takes the
+        mill's approved formula the next time it is used. A line that has a formula keeps it (a formula is never swapped under it)."""
+        for l in self.filtered(lambda x: not x.formula_id and x.contract_id.contract_type == 'feeding'):
+            f, params = l.contract_id._mill_formula()
+            if f:
+                l.sudo().with_context(ei_system=True).write({
+                    'formula_id': f.id, 'cost_class': 'commission',
+                    'param_ids': [(0, 0, {'key': k, 'value': str(v)}) for k, v in params.items() if k not in set(l.param_ids.mapped('key'))]})
+        return True

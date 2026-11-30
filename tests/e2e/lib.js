@@ -42,6 +42,10 @@ class Session {
     await p.fill('input[name=login]', this.user); await p.fill('input[name=password]', this.pass);
     await p.click('button[type=submit]');
     await p.waitForSelector('.o_navbar', { timeout: 90000 });
+    // the feeding desk remembers whether "More details" (mill / buyer / customer chosen by hand) is open. The specs written before
+    // 29 Nov 2026 type those three parties first, so they start with it open; opts.fdMore === false starts with the client's
+    // default (closed: DA No + Enter goes straight to the coil, the parties come from the codes).
+    await p.evaluate((open) => { try { localStorage.setItem('ei.fd.more', open ? '1' : '0'); } catch (e) { /* none */ } }, this.opts.fdMore !== false);
     await p.waitForTimeout(1200);
     return this;
   }

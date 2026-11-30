@@ -12,10 +12,13 @@ class EiDa(models.Model):
 
     name = fields.Char('DA number (as issued by parent)', required=True, tracking=True)
     amendment_no = fields.Integer(default=0, readonly=True)
-    parent_partner_id = fields.Many2one('res.partner', string='Parent company', required=True, tracking=True)
-    contract_id = fields.Many2one('ei.contract', required=True, tracking=True, index=True,
+    # A draft may start with its date and number only (client, 29 Nov 2026): the mill and the buying entity then come from the first
+    # coil's purchase code. They are required before the DA can be submitted (action_review).
+    parent_partner_id = fields.Many2one('res.partner', string='Parent company', tracking=True)
+    contract_id = fields.Many2one('ei.contract', tracking=True, index=True,
                                   domain="[('state', 'in', ('active',)), ('parent_partner_id', '=', parent_partner_id)]")
-    company_id = fields.Many2one(related='contract_id.company_id', store=True, index=True)
+    company_id = fields.Many2one('res.company', compute='_compute_company_id', store=True, index=True, readonly=False,
+                                 default=lambda s: s.env.company)
     date = fields.Date(required=True, default=fields.Date.context_today)
     state = fields.Selection([
         ('draft', 'Draft'), ('under_review', 'Under review'), ('approved', 'Approved'),
@@ -34,6 +37,11 @@ class EiDa(models.Model):
 
     _uniq = models.Constraint('unique(company_id, parent_partner_id, name, amendment_no)',
                               'This DA number/amendment already exists for the parent company.')
+
+    @api.depends('contract_id.company_id')
+    def _compute_company_id(self):
+        for d in self:
+            d.company_id = d.contract_id.company_id or d.company_id or self.env.company
 
     def _compute_attachment_count(self):
         data = dict(self.env['ir.attachment']._read_group(
@@ -69,7 +77,7 @@ class EiDa(models.Model):
     @api.constrains('parent_partner_id', 'contract_id')
     def _check_parent(self):
         for d in self:
-            if d.contract_id.parent_partner_id != d.parent_partner_id:
+            if (d.contract_id or d.parent_partner_id) and d.contract_id.parent_partner_id != d.parent_partner_id:
                 raise UserError(_("The DA's parent company differs from the contract's."))
 
     # -------------------------------------------------------------- workflow
@@ -79,6 +87,8 @@ class EiDa(models.Model):
                 raise UserError(_("Only a draft DA can be sent for review."))
             if not d.line_ids:
                 raise UserError(_("Add at least one DA line."))
+            if not d.parent_partner_id or not d.contract_id:
+                raise UserError(_("DA %s does not know its mill yet: choose the purchase code on a coil (it tells the mill and the buyer).", d.name))
             # the DA paper is optional (client, 22 Nov 2026); management can require it again with this switch
             if not d.attachment_count and self.env['ir.config_parameter'].sudo().get_bool('ei_contract_da.require_da_paper', False):
                 raise UserError(_("Attach the DA document received from the parent company."))

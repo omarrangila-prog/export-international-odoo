@@ -20,7 +20,7 @@ module.exports = {
     const form = (await p.locator('.ei-fd-main .ei-fd-card').first().innerText()).replace(/\s+/g, ' ');
     ctx.check(/Date/.test(form) && /DA No/.test(form) && /Supplier/.test(form) && /Purchased By \(IN\)/.test(form) && /Sold To \(OUT\)/.test(form),
       '1 the new entry asks for the date, the DO / DA number and the three parties, on one screen', form.slice(0, 200));
-    ctx.check(!/USD|Currency|Exchange/i.test(form) && !(await p.locator('#ei-fd-contract').isVisible()), '1 no currency and no contract is asked for (a signed contract stays under More details)');
+    ctx.check(!/USD|Currency|Exchange/i.test(form), '1 no currency is asked for (PKR only); a signed contract is optional, under More details');
     await pickParty(p, '#ei-fd-supplier', '.ei-fd-supplier', 'DEMO Parent Steel');   // type and press Enter: no list to set up first
     await pickParty(p, '#ei-fd-pin', '.ei-fd-pin', 'DEMO Buying');
     await p.fill('#ei-fd-daname', da);
@@ -35,7 +35,8 @@ module.exports = {
     if (await p.getByRole('button', { name: 'Add Coil' }).count()) await p.getByRole('button', { name: 'Add Coil' }).click(); await p.waitForSelector('#ei-fd-qty');
     await p.locator('#ei-fd-item').click(); await p.locator('#ei-fd-item').pressSequentially('DEMO HR', { delay: 40 }); await p.waitForTimeout(1200);
     await p.locator('.ei-fd-item .ei-fd-lookrows button').first().click(); await p.waitForTimeout(1200);
-    ctx.check(/Rehman/.test(await p.locator('.ei-fd-pick', { hasText: 'Sold (OUT)' }).innerText()), '3 a new coil already carries the Sold (OUT) customer of the DA');
+    ctx.check(/Rehman/.test(await p.locator('.ei-fd-chain').innerText()) && !(await p.locator('.ei-fd-pick[data-f="customer"]').count()),
+      '3 the DA carries its Sold (OUT) customer; the coil has no second customer box (29 Nov 2026: Sold OUT = the sales code)');
     await p.fill('#ei-fd-coil', 'ONE-1');
     const fld = (label) => p.locator('.ei-fd-editor .ei-fd-field', { hasText: label }).locator('input').first();
     await fld('Thickness').fill('0.50'); await fld('Width').fill('1219'); await fld('Weight').fill('4.574');   // typed in MTL, as on the FoxPro screen
@@ -52,7 +53,7 @@ module.exports = {
     // coil 2 with the keyboard: Save & Add Coil keeps the parties, the item and the method
     await p.getByRole('button', { name: 'Save & Add Next Coil' }).click(); await p.waitForTimeout(1800);
     const kept = (await p.locator('.ei-fd-editor').innerText()).replace(/\s+/g, ' ');
-    ctx.check(/Rehman/.test(kept) && /D\.01/.test(kept) && /DEMO HR/.test(kept), '4 the next coil inherits item, Sold (OUT) and sales code', kept.slice(0, 160));
+    ctx.check(/D\.01/.test(kept) && /DEMO HR/.test(kept), '4 the next coil inherits the item and the sales code (the sales code is the Sold OUT)', kept.slice(0, 160));
     await p.locator('#ei-fd-coil').focus(); await p.keyboard.type('ONE-2');
     await fld('Weight').fill('3'); await fld('Purchase rate / MTL').fill('229500'); await fld('Sale rate / MTL').fill('230500'); await p.waitForTimeout(1500);
     await p.keyboard.press('Control+s'); await p.waitForTimeout(2000);

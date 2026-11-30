@@ -19,3 +19,12 @@ access_ei_daybook_deleted_auditor,deleted drafts auditor,ei.daybook.deleted,ei_l
 access_ei_daybook_deleted_mgmt,deleted drafts management,ei.daybook.deleted,ei_management_dashboard.group_ei_management,r,
 access_ei_daybook_deleted_system,deleted drafts administrator,ei.daybook.deleted,base.group_system,r,
 access_ei_daybook_print_user,print the day book,ei.daybook.print,ei_legacy_master.group_ei_user,crud,
+access_ei_due_auditor,due payments auditor,ei.due.payment,ei_legacy_master.group_ei_auditor,r,
+access_ei_due_mgmt,due payments management,ei.due.payment,ei_management_dashboard.group_ei_management,r,
+access_ei_due_bank,due payments bank officer,ei.due.payment,ei_bank_operations.group_ei_bank_officer,r,
+access_ei_due_bank_ap,due payments bank approver,ei.due.payment,ei_bank_operations.group_ei_bank_approver,r,
+access_ei_due_cash,due payments cash clerk,ei.due.payment,ei_cashbook.group_ei_cash_clerk,r,
+access_ei_due_cash_ap,due payments cash approver,ei.due.payment,ei_cashbook.group_ei_cash_approver,r,
+access_ei_due_contracts,due payments contracts,ei.due.payment,ei_contract_da.group_ei_contract_staff,r,
+access_ei_due_system,due payments administrator,ei.due.payment,base.group_system,r,
+rule_ei_due_company,Due payments: own companies,ei.due.payment,,r,"[('company_id', 'in', company_ids)]"

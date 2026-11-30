@@ -210,3 +210,10 @@
     .ei-fd-soldbox { margin: 6px 0; max-width: 520px; position: relative; }
     .ei-fd-soldchange { margin-inline-start: 8px; }
 }
+
+// the due date: three term buttons and the date on one line (29 Nov 2026)
+.ei-fd .ei-fd-due .ei-fd-qtyrow { flex-wrap: wrap; gap: 6px; }
+.ei-fd .ei-fd-due .ei-fd-qtyrow .ei-fd-term { white-space: nowrap; flex: none; }
+.ei-fd .ei-fd-due .ei-fd-qtyrow .ei-fd-duedate { flex: 1 1 160px; min-width: 150px; }
+.ei-fd-rename { margin-inline-start: 6px; }
+.ei-fd-ppinfo { margin: 6px 0 0; }

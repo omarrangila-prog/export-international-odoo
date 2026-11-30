@@ -55,7 +55,7 @@ module.exports = {
 
     // T32: Edit details changes this coil only; a size off the item needs a reason; the item stays
     await edit(`ED-${stamp}`); await p.locator('.ei-fd-editdet').click(); await p.waitForTimeout(400);
-    ctx.check(await p.evaluate(() => document.activeElement.id) === 'ei-fd-grade' && /The item stays/.test(await txt('.ei-fd-detnote')), 'T32 "Edit details" goes to Grade and says the item stays');
+    ctx.check(await p.evaluate(() => document.activeElement.id) === 'ei-fd-desc' && /item list keeps/.test(await txt('.ei-fd-detnote')), 'T32 "Edit details" goes to the description (29 Nov: description, grade, size, weight) and says the item stays');
     await p.locator('#ei-fd-grade').fill('PRIME'); await p.locator('#ei-fd-width').fill('1250'); await p.waitForTimeout(400);
     ctx.check(/width 1250, item 1219/.test(await txt('.ei-fd-sizenote')), 'T32 a width off the item size asks why, beside the boxes', await txt('.ei-fd-sizenote'));
     let mk = s.mark(); await save(); s.discard(mk);           // refused on purpose
@@ -110,15 +110,12 @@ module.exports = {
     await p.locator('#ei-fd-coil').fill(`ED2-${stamp}`); await p.locator('#ei-fd-qty').fill('5'); await p.getByRole('radio', { name: /Commission based/ }).click();
     await p.locator('.ei-fd-editor .ei-fd-rate input').fill('229500'); await p.locator('.ei-fd-offset-in').fill('-1000'); await p.waitForTimeout(1200); await save();
     const l2 = await line(`ED2-${stamp}`);
-    ctx.check(l2 && l2.sale_offset === -1000 && l2.sale_rate === 270080.81, 'T41 an item named "... 10000 CSAH (P)" keeps the typed -1,000; nothing taken from the name', JSON.stringify(l2));
+    ctx.check(l2 && l2.sale_offset === -1000 && l2.sale_rate === 270080.81, 'T41 an item named "... 10000 CSAH (P)" keeps the typed -1,000; nothing taken from the name', JSON.stringify(l2) + ' | ' + await txt('.ei-fd-editor .ei-fd-error') + ' | ' + await txt('.ei-fd-missing') + ' | ' + await txt('.ei-fd-item'));
 
-    // T22: Sold To chosen later flows into the coils and fills the sales code
-    await p.locator('.ei-fd-soldchange').click(); await p.locator('#ei-fd-soldnew').click(); await typeEnter('Rehman');
-    await p.locator('.ei-fd-soldall').click(); await p.waitForTimeout(1500);
-    const sold = await admin.rpc('ei.da.line', 'search_read', [[['da_id.name', '=', DA]], ['customer_id']]);
-    ctx.check(sold.length === 2 && sold.every((x) => x.customer_id && /Rehman/.test(x.customer_id[1])), 'T22 Sold To chosen later: both unsold coils follow', JSON.stringify(sold));
+    // T22 (29 Nov): no separate Sold To / Sold OUT on the DA any more; the customer is the coil's sales code
+    ctx.check(!(await p.locator('.ei-fd-soldchange').count()), 'T22 no separate Sold To change on the DA: Sold OUT is the sales code of each coil');
     await p.getByRole('button', { name: 'Add Coil' }).click(); await p.waitForSelector('#ei-fd-coil'); await p.waitForTimeout(800);
-    ctx.check(/D\.01/.test(await txt('.ei-fd-pick[data-f="customer_code"]')) && /from the DA/.test(await txt('.ei-fd-pick[data-f="customer"]')), 'T22 a new coil shows Rehman "from the DA" and its sales code D.01 by itself', await txt('.ei-fd-picks'));
+    ctx.check(await p.locator('.ei-fd-pick[data-f="customer_code"]').count() === 1 && !(await p.locator('.ei-fd-pick[data-f="customer"]').count()), 'T22 a new coil asks the sales code only (no second customer picker)', await txt('.ei-fd-picks'));
 
     // T29/T30: an unknown code typed + Enter: nothing guessed, nothing made
     const codes = await count('ei.legacy.code', []);

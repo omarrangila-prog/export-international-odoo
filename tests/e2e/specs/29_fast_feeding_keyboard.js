@@ -20,7 +20,7 @@ module.exports = {
     await p.goto(`${ctx.base}/odoo/action-ei_da_feeding.action_ei_new_feeding`); await p.waitForSelector('#ei-fd-daname', { timeout: 30000 }); await p.waitForTimeout(800);
     ctx.check(!(await p.getByRole('button', { name: /Create draft DA/ }).count()) && await p.locator('#ei-fd-gocoil').count() === 1,
       'T01 New Feeding Entry opens the form at once: no "Create draft DA" step; the coil follows on the same screen');
-    ctx.check(/DA No/.test(await p.locator('.ei-fd-newhead').innerText()) && /Supplier/.test(await p.locator('.ei-fd-newhead').innerText()), 'T02 date, DA No, Supplier, Purchased By and Sold To on one page');
+    ctx.check(/DA No/.test(await p.locator('.ei-fd-newhead').innerText()) && /Supplier/.test(await p.locator('.ei-fd-newhead').innerText()), 'T02 date and DA No first; Supplier, Purchased By and Sold To only under More details (open here)');
 
     // T03/T04: Enter moves on; Enter in a search takes an existing name and never creates "ZZQX"
     await p.locator('#ei-fd-daname').click(); await typeEnter(da);
@@ -45,15 +45,18 @@ module.exports = {
     await p.keyboard.type('4.574', { delay: 40 }); await p.waitForTimeout(500);
     ctx.check(/4,574 kg = 4\.574 MTL/.test(await p.locator('.ei-fd-qty .ei-fd-hint').innerText()), 'T13 4.574 MTL is shown as 4,574 kg');
     await p.keyboard.press('Enter'); await p.waitForTimeout(500);
-    ctx.check(/ei-fd-btn/.test(await focused()), 'T03 Enter after the weight goes to the first code to choose', await focused());
-    // since 24 Nov the sales code fills itself from the customer's verified code link; type it only when it is not there
-    if (!/D\.01/.test(await p.locator('.ei-fd-pick[data-f="customer_code"]').innerText())) { await p.keyboard.press('Enter'); await p.waitForSelector('#ei-fd-look'); await typeEnter('D.01'); }
-    const codeTxt = await p.locator('.ei-fd-picks').innerText().catch(() => '');
-    ctx.check(/D\.01/.test(await p.locator('.ei-fd-pick[data-f="customer_code"]').innerText()), 'T18 the sales code D.01 with its name (filled by itself from the customer\'s verified link, or typed exactly)', codeTxt.replace(/\s+/g, ' ') + ' | focus ' + await focused());
+    // 29 Nov order (FoxPro): weight -> method -> rates -> the codes -> sale and invoice -> Segment -> Save
+    ctx.check(/ei-fd-mpick/.test(await focused()), 'T03 Enter after the weight goes to the method (rates and codes follow)', await focused());
     await p.getByRole('radio', { name: /Direct \(no commission\)/ }).click(); await p.waitForTimeout(500);
     await p.keyboard.type('229500', { delay: 30 }); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
     await p.keyboard.type('230500', { delay: 30 }); await p.waitForTimeout(1500); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
-    ctx.check(/ei-fd-savebtn/.test(await focused()), 'T06 Enter after the last rate stops on Save Entry; nothing is saved by accident', await focused());
+    ctx.check(/ei-fd-btn|ei-fd-in/.test(await focused()) && !!(await p.evaluate(() => document.activeElement && document.activeElement.closest('.ei-fd-picks, .ei-fd-pick'))), 'T03 Enter after the sale rate goes to the codes', await focused());
+    // the sales code fills itself from the customer's verified code link; type it only when it is not there
+    if (!/D\.01/.test(await p.locator('.ei-fd-pick[data-f="customer_code"]').innerText())) { await p.locator('.ei-fd-pick[data-f="customer_code"] > button').click(); await p.waitForSelector('#ei-fd-look'); await typeEnter('D.01'); }
+    const codeTxt = await p.locator('.ei-fd-picks').innerText().catch(() => '');
+    ctx.check(/D\.01/.test(await p.locator('.ei-fd-pick[data-f="customer_code"]').innerText()), 'T18 the sales code D.01 with its name (filled by itself from the customer\'s verified link, or typed exactly)', codeTxt.replace(/\s+/g, ' ') + ' | focus ' + await focused());
+    await p.locator('.ei-fd-segment').click(); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+    ctx.check(/ei-fd-savebtn/.test(await focused()), 'T06 Enter in the last box (Segment) stops on Save Entry; nothing is saved by accident', await focused());
     ctx.check(await count('ei.da.line', [['da_id.name', '=', da]]) === 0, 'T06 no coil saved before the person presses Save');
     await p.keyboard.press('Enter'); await p.waitForTimeout(2000);
     let l1 = await one('ei.da.line', [['da_id.name', '=', da], ['coil_no', '=', 'KEY-1']], ['weight_kg', 'mtl', 'purchase_rate', 'sale_rate', 'gross_spread']);

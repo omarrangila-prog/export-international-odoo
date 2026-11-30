@@ -18,7 +18,7 @@ const md = arg('md', '');
   for (const f of specs) {
     const spec = require(path.join(__dirname, 'specs', f));
     ctx.spec = spec.name; console.log(`\n== ${spec.name}`);
-    try { await spec.run(ctx, browser); } catch (e) { ctx.check(false, `spec crashed: ${spec.name}`, String(e.message || e).split('\n')[0].slice(0, 200)); }
+    try { await spec.run(ctx, browser); } catch (e) { ctx.check(false, `spec crashed: ${spec.name}`, String(e.message || e).split('\n')[0].slice(0, 200) + ' @ ' + ((String(e.stack || '').match(/specs\/[\w.]+:\d+/) || [''])[0])); }
   }
   await browser.close();
   const n = k => ctx.rows.filter(r => r.status === k).length;

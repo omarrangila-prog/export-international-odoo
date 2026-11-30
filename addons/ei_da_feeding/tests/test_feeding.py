@@ -308,8 +308,11 @@ class TestFeeding(TransactionCase):
         lst = self.desk.da_list()
         self.assertIn(self.parent.id, [p['id'] for p in lst['suppliers']])
         self.assertNotIn(acc.id, [c['id'] for c in lst['contracts']])                     # the account is never offered as a "contract"
+        # since 29 Nov 2026 no supplier is asked first: the DA starts bare and takes its mill and buyer from the first purchase code
+        bare = self.env['ei.da'].browse(self.desk.da_create({'name': 'SYN-BARE-20'}))
+        self.assertFalse(bare.parent_partner_id or bare.contract_id)
         with self.assertRaises(UserError):
-            self.desk.da_create({'purchase_in_id': d.purchase_in_id.id, 'name': 'X'})                                # no supplier picked
+            bare.action_review()                                                         # it cannot leave the draft without them
 
     def test_21_the_foxpro_direct_entry_gives_the_same_amounts(self):
         """Direct purchase and sale, as on the client's FoxPro screen: 4.574 MTL, sale 230,500, purchase 229,500 (synthetic codes)."""
@@ -698,3 +701,71 @@ class TestFeeding(TransactionCase):
         self.assertTrue(all((l.sale_offset, l.sale_rate, l.purchase_rate) == (-1000, 270080.81, 268051.41) for l in sel))
         self.assertEqual([(l.purchase_rate, l.sale_rate, l.sale_offset) for l in rest], before)       # not selected: untouched
         self.assertTrue(all(l.sale_rate == 271080.81 for l in rest))
+
+    # ------------------------------------------------------------------ 29 Nov 2026: DATE + DA NO only; the codes carry the parties
+    def _foxpro_codes(self):
+        """Synthetic stand-ins for the client's purchase codes and words (the real ones ship in the private package only)."""
+        import json
+        self.env['ir.config_parameter'].sudo().set_str('ei_da_feeding.purchase_code_words', json.dumps({
+            'mills': [[r'\bZETA\b', ['ZETA STEEL']], [r'\bOMEGA\b', ['OMEGA STEEL']]], 'buyers': [[r'\bHOMECO\b', ['@company']]]}))
+        batch = self.env['ei.import.batch'].sudo().create({'name': 'synthetic 29 nov'})
+        mk = lambda c, sheet, name: self.env['ei.legacy.code'].sudo().create({
+            'legacy_code': c, 'source_sheet': sheet, 'source_sheet_key': sheet, 'source_row': 2, 'original_name': name, 'batch_id': batch.id})
+        mill = self.env['res.partner'].create({'name': 'ZETA STEEL MILLS LIMITED', 'is_company': True})
+        buyer = self.env.company.partner_id
+        mill.write({'ei_feeding_formula_id': self.formula.id, 'ei_is_supplier_mill': True})
+        return mill, buyer, mk('95.81', 'FOR PURCHASE', 'ZETA HOMECO PUR & SLS'), mk('94.81', 'FOR PURCHASE', 'OMEGA HOMECO PUR & SLS'), \
+            mk('95.82', 'FOR PURCHASE', 'ZETA NOBODY PUR & SLS')
+
+    def test_40_da_with_date_and_number_only_the_purchase_code_gives_mill_and_buyer(self):
+        mill, buyer, c_zeta, c_omega, c_unknown_buyer = self._foxpro_codes()
+        self.env['res.partner'].create({'name': 'OMEGA STEEL LIMITED', 'is_company': True})
+        da_id = self.desk.da_create({'name': 'SYN-4003-NO', 'date': '2026-11-26'})
+        d = self.env['ei.da'].browse(da_id)
+        self.assertFalse(d.parent_partner_id or d.contract_id)                        # no Supplier / Purchased By asked
+        self.assertEqual(self.desk.purchase_parties(c_zeta.id)['mill']['id'], mill.id)
+        item = self.env['product.product'].create({'name': 'SYN LC 1.20X1219-2000 (P)', 'uom_id': self.env.ref('uom.product_uom_ton').id})
+        r = self.desk.ensure_line(da_id, item.id)
+        self.assertEqual((r['contract_line_id'], r['dims']), (False, {'thickness': '1.20', 'width': '1219'}))
+        base = {'product_id': item.id, 'weight_kg': '5670', 'method': 'commission', 'basic_rate': '210000', 'sale_offset': '-2000',
+                'customer_code_id': self.code_alpha.id, 'trade_code_id': c_zeta.id, 'pl_code_id': self.code_pl.id, 'grade': 'PRIME',
+                'thickness': '1.20', 'width': '1219', 'd1': '5000', 'd2': 'CN200', 'gst_code': '0.00', 'sales_date': '2026-11-26',
+                'due_date': '2026-12-15', 'segment': 'A'}
+        pv = self.desk.preview(da_id, base)
+        self.assertTrue(pv['ok'], pv.get('error'))                                   # Commission based works before the DA knows its mill
+        lid = self.desk.save_line(da_id, False, base)['line_id']
+        l = self.env['ei.da.line'].browse(lid)
+        self.assertEqual((d.parent_partner_id, d.purchase_in_id, d.contract_id.contract_type), (mill, buyer, 'feeding'))
+        self.assertEqual((l.coil_no, l.mtl, l.customer_id, d.sold_out_id), (False, 5.67, self.cust, self.cust))   # coil no optional; Sold OUT = sales code
+        self.assertEqual((l.d1, l.d2, l.gst_code, fields.Date.to_string(l.sales_date), fields.Date.to_string(l.due_date), l.segment),
+                         ('5000', 'CN200', '0.00', '2026-11-26', '2026-12-15', 'A'))
+        self.assertEqual((l.sale_offset, l.sale_rate, l.purchase_rate), (-2000.0, 246047.8, 245275.8))    # 210000 x 1.18 x 1.001 - 2000; less 1.32%
+        self.assertTrue(l.line_ref)
+        # a second coil without a coil number either, 10 days' term: due = sales date + 10
+        l2 = self.env['ei.da.line'].browse(self.desk.save_line(da_id, False, dict(base, due_date='', pay_term_days=10, weight_kg='4574'))['line_id'])
+        self.assertEqual((l2.coil_no, fields.Date.to_string(l2.due_date), l2.pay_term_days), (False, '2026-12-06', 10))
+        # a purchase code of another mill on this DA is refused in plain words
+        with self.assertRaisesRegex(UserError, 'bought from'):
+            self.desk.save_line(da_id, False, dict(base, trade_code_id=c_omega.id))
+        # Edit DA No: the coils stay; a number already in the system is refused
+        self.desk.da_rename(da_id, 'SYN-4003-NOV')
+        self.assertEqual((d.name, len(d.line_ids)), ('SYN-4003-NOV', 2))
+        other = self.desk.da_create({'name': 'SYN-OTHER-29', 'date': '2026-11-26'})
+        with self.assertRaisesRegex(UserError, 'already in the system'):
+            self.desk.da_rename(other, 'SYN-4003-NOV')
+        # Edit details: the item's description for this coil is kept; the item itself is not renamed
+        self.desk.save_line(da_id, lid, dict(base, material_desc='SYN LC 1.20X1219 PRIME (corrected)'))
+        self.assertEqual((l.material_desc, l.product_id.name), ('SYN LC 1.20X1219 PRIME (corrected)', 'SYN LC 1.20X1219-2000 (P)'))
+        # a purchase code whose buyer is not known is asked for, never guessed
+        d3 = self.desk.da_create({'name': 'SYN-29-UNK', 'date': '2026-11-26'})
+        with self.assertRaisesRegex(UserError, 'does not know which'):
+            self.desk.save_line(d3, False, dict(base, trade_code_id=c_unknown_buyer.id))
+
+    def test_41_a_feeding_line_without_formula_takes_the_mills_approved_formula(self):
+        mill = self.env['res.partner'].create({'name': 'SYN MILL NO FORMULA YET', 'is_company': True})
+        acc = self.env['ei.contract']._feeding_account(mill, self.env.company.partner_id)
+        line = acc._feeding_line(self.prod)
+        self.assertFalse(line.formula_id)                            # opened before the accountant set the mill's formula
+        mill.write({'ei_feeding_formula_id': self.formula.id})
+        self.assertEqual(self.env['ei.da.line']._formula_for(line), self.formula)   # Commission based is no longer greyed out
+        self.assertEqual(line.cost_class, 'commission')

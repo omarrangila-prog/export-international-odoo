@@ -25,7 +25,7 @@ module.exports = {
       await p.locator('.o-autocomplete--dropdown-item', { hasText: term }).first().click(); await p.waitForTimeout(500);
     };
     const newOnline = async (amount, credit, debit, extra = {}) => {
-      await s.menu('Online Feeding'); await p.waitForSelector('.o_list_view, .o_view_nocontent', { timeout: 30000 });
+      await p.goto(`${ctx.base}/odoo/action-ei_daybook.ei_daybook_online_action`); await p.waitForSelector('.o_list_view, .o_view_nocontent', { timeout: 30000 });
       await p.locator('.o_list_button_add, button.o-kanban-button-new').first().click(); await p.waitForSelector('.o_form_view');
       await p.locator('.o_field_widget[name=amount] input').fill(String(amount));
       await pick('credit_code_id', credit); await pick('debit_code_id', debit);

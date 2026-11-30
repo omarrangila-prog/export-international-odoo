@@ -40,6 +40,7 @@ def open_everything(env):
     # Approval: client_data/approvals.json decides (the client-confirmed maker-checker, 20 Nov 2026). Without that file the
     # owner's 17 Nov 2026 setting stays: one person may enter and confirm, no workflow waits for approval.
     _feeding_formulas(env, log)        # before maker-checker is switched on below: the system's own approval is not a maker's
+    _purchase_code_words(env, log)
     _apply_approval(env, log, _approval_settings(env, log))
     _code_pairs(env, log)
     # nor is the DA paper required before Save & Continue (it can still be attached)
@@ -215,21 +216,45 @@ def _feeding_formulas(env, log):
             log.info("export_international: formula %s v%s approved", f.code, f.version)
         P = env['res.partner'].sudo()
         for name in item.get('suppliers', []):
-            mill = P.search([('name', '=ilike', name)], limit=1) or P.create({'name': name, 'is_company': True})
-            mill.write({'ei_is_supplier_mill': True, 'ei_feeding_formula_id': f.id, 'supplier_rank': mill.supplier_rank or 1})
-            # material lines of this mill opened before the formula was approved take it too, unless a DA on them is already confirmed
-            lines = env['ei.contract.line'].sudo().search([('contract_id.contract_type', '=', 'feeding'), ('contract_id.parent_partner_id', '=', mill.id),
-                                                          ('formula_id', '=', False)])
-            for line in lines:
-                if any(dl.da_id.state not in ('draft', 'cancelled') for dl in line.da_line_ids):
-                    continue
-                test = f.test_ids[:1]
-                params = json.loads(test.params_json or '{}') if test else {}
-                for k in f._param_names():
-                    params.setdefault(k, '0')
-                line.with_context(ei_system=True).write({'formula_id': f.id, 'cost_class': 'commission', 'param_ids': [(5, 0, 0)] + [
-                    (0, 0, {'key': k, 'value': str(v)}) for k, v in params.items()]})
-            log.info("export_international: %s uses formula %s", mill.name, f.code)
+            # every partner whose name starts with the configured name ("X STEEL MILLS" is also "X STEEL MILLS LIMITED", the name used on
+            # Production). Up to 20.0.1.0.14 only the exact name matched, so a second, empty partner was made and the real mill kept no
+            # formula: Commission based was greyed out on the client's screen (26 Nov 2026).
+            mills = P.search([('name', '=ilike', name + '%'), ('active', '=', True)])
+            if not mills:
+                mills = P.create({'name': name, 'is_company': True})
+            for mill in mills:
+                mill.write({'ei_is_supplier_mill': True, 'ei_feeding_formula_id': f.id, 'supplier_rank': mill.supplier_rank or 1})
+                _adopt_formula(env, mill, f, log)
+
+
+def _purchase_code_words(env, log):
+    """Which words of a purchase code's name mean which mill and which buying company (client_data/purchase_code_words.json, private
+    package only). The feeding screen reads the mill and the buyer from the purchase code with it (client, 29 Nov 2026)."""
+    import json
+    import os
+    path = os.path.join(os.path.dirname(__file__), 'client_data', 'purchase_code_words.json')
+    if not os.path.isfile(path):
+        return
+    data = json.load(open(path))
+    env['ir.config_parameter'].sudo().set_str('ei_da_feeding.purchase_code_words', json.dumps({k: data.get(k, []) for k in ('mills', 'buyers')}))
+    log.info("export_international: purchase code words set (%s mills, %s buyers)", len(data.get('mills', [])), len(data.get('buyers', [])))
+
+
+def _adopt_formula(env, mill, f, log):
+    """Material lines of this mill opened before the formula was approved take it too, unless a DA on them is already confirmed."""
+    import json
+    lines = env['ei.contract.line'].sudo().search([('contract_id.contract_type', '=', 'feeding'), ('contract_id.parent_partner_id', '=', mill.id),
+                                                  ('formula_id', '=', False)])
+    for line in lines:
+        if any(dl.da_id.state not in ('draft', 'cancelled') for dl in line.da_line_ids):
+            continue
+        test = f.test_ids[:1]
+        params = json.loads(test.params_json or '{}') if test else {}
+        for k in f._param_names():
+            params.setdefault(k, '0')
+        line.with_context(ei_system=True).write({'formula_id': f.id, 'cost_class': 'commission', 'param_ids': [(5, 0, 0)] + [
+            (0, 0, {'key': k, 'value': str(v)}) for k, v in params.items()]})
+    log.info("export_international: %s uses formula %s", mill.name, f.code)
 
 
 def post_init_hook(env):
