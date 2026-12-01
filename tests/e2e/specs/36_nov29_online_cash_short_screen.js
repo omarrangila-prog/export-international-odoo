@@ -44,6 +44,7 @@ module.exports = {
     await feed({ amount: '1000000', cr: C.cash, crn: `RECEIVED CASH ${stamp}`, dr: C.safe });
     const focus = await p.evaluate(() => document.activeElement && document.activeElement.className);
     ctx.check(/ei-db-pdate|ei-db-save/.test(focus), 'EXI-008/091 Enter took every box in order, codes by typing them (the name appears)', focus);
+    await ctx.shot(p, '36_EXI062_cash_book_short_form_typed');
     await p.locator('.ei-db-save').click(); await p.waitForTimeout(1500);
     let a = await entry(`RECEIVED CASH ${stamp}`);
     ctx.check(a && a.state === 'draft' && a.kind === 'cash' && a.amount === 1000000 && /CASH CUSTOMER/.test(a.credit_code_id[1]) && /SAFE/.test(a.debit_code_id[1]),
@@ -65,6 +66,7 @@ module.exports = {
     await p.locator('.ei-db-save').click(); await p.waitForTimeout(1500);
     const c = await entry(`TO PARENT ${stamp}`);
     ctx.check(c && c.chq_no === '0123456789' && c.slip_no === '12345678' && /PARENT EXPORT/.test(c.debit_code_id[1]), 'EXI-064 payment to the parent company with CHQ # and SLIP #', JSON.stringify(c));
+    await ctx.shot(p, '36_EXI063_064_cash_book_entries');
     // delete a draft (EXI-070): the expense was typed twice by mistake
     await p.locator('.ei-db-table tbody tr', { hasText: b.name }).getByRole('button', { name: 'Delete' }).click(); await p.waitForTimeout(1500);
     ctx.check(!(await entry(`CASH PAID ${stamp}`)), 'EXI-070 a draft is deleted (recorded); nothing was posted');
@@ -77,6 +79,7 @@ module.exports = {
     const d = await entry(`BANK RECEIPT ${stamp}`);
     ctx.check(d && d.kind === 'online' && d.state === 'submitted' && d.particular_date === '2026-10-10' && /DEMO BANK/.test(d.debit_code_id[1]),
       'EXI-052/053/067 online receipt: customer on the credit side, bank on the debit side, particular date kept; Save & Submit sends it to the checker', JSON.stringify(d));
+    await ctx.shot(p, '36_EXI052_online_feeding_submitted');
     // EXI-054: the same bank reference again is refused; EXI-059: a customer code as the bank is refused
     const before = s.mark();
     await feed({ amount: '5', cr: C.cust, crn: `DUP ${stamp}`, dr: C.bank });

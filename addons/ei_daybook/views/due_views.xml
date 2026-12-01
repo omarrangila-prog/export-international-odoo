@@ -12,17 +12,17 @@
                        decoration-success="status == 'paid'" decoration-info="status == 'not_due'"/>
                 <field name="days_over" optional="show"/>
                 <field name="code_id"/>
-                <field name="customer_id" optional="show"/>
+                <field name="customer_id" optional="hide"/>
                 <field name="da_id"/>
                 <field name="line_ref" optional="show"/>
-                <field name="sales_date" optional="show"/>
+                <field name="sales_date" optional="hide"/>
                 <field name="pay_term_days" optional="hide"/>
-                <field name="amount" sum="Sales"/>
-                <field name="received" sum="Received"/>
-                <field name="outstanding" sum="Outstanding"/>
-                <field name="partly_paid" optional="show" widget="boolean"/>
+                <field name="amount" sum="Sales" width="[140]"/>
+                <field name="received" sum="Received" width="[140]"/>
+                <field name="outstanding" sum="Outstanding" width="[140]"/>
+                <field name="partly_paid" optional="show" widget="boolean" width="[85]"/>
                 <field name="currency_id" column_invisible="1"/>
-                <button name="action_open_da" type="object" string="Open DA" icon="fa-external-link"/>
+                <button name="action_open_da" type="object" title="Open DA" aria-label="Open DA" icon="fa-external-link" width="44"/>
             </list>
         </field>
     </record>

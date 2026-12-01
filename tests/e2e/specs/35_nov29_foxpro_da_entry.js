@@ -35,6 +35,7 @@ module.exports = {
 
     // EXI-001 / 002: New Feeding Entry asks DATE and DA NO only; Enter on the DA number opens the coil
     await p.goto(`${ctx.base}/odoo/action-ei_da_feeding.action_ei_new_feeding`); await p.waitForSelector('#ei-fd-daname', { timeout: 30000 }); await p.waitForTimeout(600);
+    await ctx.shot(p, '35_EXI001_new_entry_date_and_da_no_only');
     const asked = await p.evaluate(() => ['#ei-fd-supplier', '#ei-fd-pin', '#ei-fd-sold'].filter((s) => { const e = document.querySelector(s); const dt = e && e.closest('details'); return e && e.offsetParent !== null && !(dt && !dt.open); }));
     await p.locator('.ei-fd-newhead input[type=date]').first().fill('2026-11-26');
     await p.locator('#ei-fd-daname').click(); await typeEnter(DA);
@@ -44,6 +45,7 @@ module.exports = {
       'EXI-001/002 New Feeding Entry: Date + DA No only (no Supplier, Purchased By or Sold To asked); Enter opens the coil at once', JSON.stringify({ asked, da0 }));
     ctx.check(!(await p.locator('.ei-fd-pick[data-f="customer"]').count()) && (await p.locator('.ei-fd-pick').count()) === 3,
       'EXI-003 the coil shows exactly three codes: Sales, Purchase and P&L (no separate Sold OUT)', String(await p.locator('.ei-fd-pick').count()));
+    await ctx.shot(p, '35_EXI003_three_codes_only');
 
     // the item, then Edit details (EXI-014): the description, grade, size for this coil
     await p.locator('#ei-fd-item').click(); await typeEnter(`DEMO LC 1.20X1219-2000 ${stamp}`);
@@ -70,6 +72,7 @@ module.exports = {
     const hint = await txt('.ei-fd-adjhint');
     ctx.check(tenDays === '2026-12-06' && /Mill 248,047\.80 − 2,000\.00 = sale 246,047\.80/.test(hint),
       'EXI-042 / 037 due in 10 days = 06/12/2026 (a typed date replaces it); LESS/ON −2,000 on mill 248,047.80 = sale 246,047.80', `${tenDays} ${hint}`);
+    await ctx.shot(p, '35_EXI028_042_commission_codes_due_date');
     // EXI-015 / 011: saved without a coil number; the mill, buyer and customer come from the codes
     await p.getByRole('button', { name: 'Save Entry' }).click(); await p.waitForTimeout(2200);
     const L = async () => admin.rpc('ei.da.line', 'search_read', [[['da_id.name', '=', DA]], ['coil_no', 'mtl', 'material_desc', 'coil_grade', 'd1', 'd2', 'gst_code',
@@ -121,6 +124,8 @@ module.exports = {
     const ledger = await admin.rpc('ei.da.line', 'search_count', [[['da_id', '=', daS.id], ['state', '=', 'approved'], ['customer_id', '!=', false]]]);
     ctx.check(ledger === 2 && due.length === 2 && due.every((x) => x.status === 'not_due' && x.outstanding > 0) && dueNow === 0,
       'EXI-043 / 044 approved: both sales are in the customer ledger; neither is in Due Payments before 15/12/2026', JSON.stringify({ ledger, due, dueNow }));
+    await p.goto(`${ctx.base}/odoo/action-ei_daybook.ei_due_payment_action`); await p.waitForSelector('.o_list_view, .o_view_nocontent, .o_action', { timeout: 30000 }); await p.waitForTimeout(1200);
+    await ctx.shot(p, '35_EXI044_due_payments_from_due_date_only');
 
     // EXI-013: the same DA number again is offered, not copied
     await p.goto(`${ctx.base}/odoo/action-ei_da_feeding.action_ei_new_feeding`); await p.waitForSelector('#ei-fd-daname', { timeout: 30000 }); await p.waitForTimeout(500);

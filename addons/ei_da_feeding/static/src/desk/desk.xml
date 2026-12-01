@@ -528,7 +528,7 @@
                                             <button t-elif="this.state.look.field !== f" class="ei-fd-btn is-sm is-ghost" t-on-click="() => this.openLook(f)">Choose <t t-out="this.lookWord(f)"/>… <small class="ei-fd-muted">(name or code)</small></button>
                                             <t t-if="f === 'trade_code' and l.trade_code and this.state.look.field !== f">
                                                 <p t-if="this.state.pp and this.state.pp.mill and this.state.pp.buyer" class="ei-fd-muted ei-fd-ppinfo">Bought from <b t-out="this.state.pp.mill.name"/> by <b t-out="this.state.pp.buyer.name"/> <small>(<t t-out="this.state.pp.source_label"/>)</small>
-                                                    <t t-if="this.state.pp.formula and this.state.pp.formula.approved"> · formula <t t-out="this.state.pp.formula.code"/></t>
+                                                    <t t-if="this.state.pp.formula and this.state.pp.formula.approved"> · formula <t t-out="this.state.pp.formula.code"/> </t>
                                                     <button t-if="d.editable" type="button" class="ei-fd-link ei-fd-setmill" t-on-click="() => this.setMill()">Change</button></p>
                                                 <p t-elif="this.state.pp" class="ei-fd-warnbox ei-fd-ppinfo">The system does not know which <t t-out="this.state.pp.mill ? 'buying company' : 'mill'"/> purchase code <b t-out="l.trade_code.code"/> means.
                                                     <button type="button" class="ei-fd-btn is-sm is-primary ei-fd-setmill" t-on-click="() => this.setMill()">Set the mill</button></p>
