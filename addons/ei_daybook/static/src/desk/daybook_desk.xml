@@ -62,11 +62,11 @@
                                 <thead><tr><th>Date</th><th>No.</th><th>Credit</th><th>Debit</th><th class="is-r">Amount</th><th>Status</th><th/></tr></thead>
                                 <tbody>
                                     <tr t-foreach="this.state.list ? this.state.list.rows : []" t-as="r" t-key="r.id" t-att-class="this.state.e.id === r.id ? 'is-sel' : ''">
-                                        <td t-out="this.dmy(r.date)"/><td t-out="r.name"/>
-                                        <td><t t-if="r.credit"><b t-out="r.credit.code"/> <t t-out="r.credit.name"/></t></td>
-                                        <td><t t-if="r.debit"><b t-out="r.debit.code"/> <t t-out="r.debit.name"/></t></td>
-                                        <td class="is-r ei-db-num" t-out="this.fmt(r.amount)"/>
-                                        <td><span t-att-class="'ei-db-chip is-' + r.state" t-out="r.state_label"/></td>
+                                        <td data-label="Date" t-out="this.dmy(r.date)"/><td data-label="No." t-out="r.name"/>
+                                        <td data-label="Credit"><t t-if="r.credit"><b t-out="r.credit.code"/> <t t-out="r.credit.name"/></t></td>
+                                        <td data-label="Debit"><t t-if="r.debit"><b t-out="r.debit.code"/> <t t-out="r.debit.name"/></t></td>
+                                        <td data-label="Amount" class="is-r ei-db-num" t-out="this.fmt(r.amount)"/>
+                                        <td data-label="Status"><span t-att-class="'ei-db-chip is-' + r.state" t-out="r.state_label"/></td>
                                         <td class="ei-db-acts">
                                             <button type="button" class="ei-db-link" t-on-click="() => this.edit(r)" t-out="r.state === 'draft' ? 'Edit' : 'View'"/>
                                             <button t-if="r.state === 'draft' and r.mine" type="button" class="ei-db-link" t-on-click="() => this.submit(r)">Submit</button>

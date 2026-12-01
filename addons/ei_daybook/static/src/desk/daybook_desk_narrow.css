@@ -1,0 +1,13 @@
+/* Online Feeding / Cash Book (1 Dec 2026): when the recent-entries card is narrow (a phone, a high zoom), each entry is a card with
+   every value under its title, so nothing scrolls sideways. Plain CSS (a container query), kept out of the Sass build. */
+.ei-db-list { container-type: inline-size; }
+@container (max-width: 620px) {
+    .ei-db-list .ei-db-tablewrap { overflow-x: visible; }
+    .ei-db-list .ei-db-table, .ei-db-list .ei-db-table tbody { display: block; width: 100%; }
+    .ei-db-list .ei-db-table thead { display: none; }
+    .ei-db-list .ei-db-table tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px 14px; padding: 10px 2px; border-bottom: 1px solid var(--ei-line); }
+    .ei-db-list .ei-db-table td { display: block; border: 0; padding: 0; text-align: start; overflow-wrap: anywhere; }
+    .ei-db-list .ei-db-table td[data-label]::before { content: attr(data-label); display: block; font-size: 11.5px; font-weight: 600; color: var(--ei-muted); }
+    .ei-db-list .ei-db-table td.ei-db-acts { grid-column: 1 / -1; white-space: normal; }
+    .ei-db-list .ei-db-table td.ei-db-acts .ei-db-link { display: inline-block; padding: 4px 10px 4px 0; }
+}

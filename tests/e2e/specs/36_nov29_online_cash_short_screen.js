@@ -105,6 +105,17 @@ module.exports = {
     ctx.check(self && dA.state === 'approved' && legs.length === 2 && legs.some((x) => x.side === 'debit' && x.debit === 1000000 && /DEMO BANK/.test(x.code_id[1]))
       && legs.some((x) => x.side === 'credit' && x.credit === 1000000 && /CUSTOMER ALPHA/.test(x.code_id[1])),
       'EXI-071/072/056 the maker cannot approve it; a different person does; the bank ledger has 1,000,000 Dr and the customer 1,000,000 Cr', JSON.stringify({ self, dA, legs }));
-    await chk.close(); await s.close(); await admin.close();
+    await chk.close(); await s.close();
+    // 1 Dec 2026: on a phone (and at a high zoom) the recent entries are cards: Edit / Submit / Delete / Full form in view, nothing sideways
+    for (const [w, h] of [[390, 844], [683, 384]]) {
+      const ph = await new Session(ctx, browser, 'demo.trainer', 'demo', [w, h], { timeout: 30000 }).start();
+      await ph.page.goto(`${ctx.base}/odoo/action-ei_daybook.ei_daybook_desk_cash`); await ph.page.waitForSelector('.ei-db-table', { timeout: 30000 }); await ph.page.waitForTimeout(900);
+      const fit = await ph.page.evaluate(() => { const w = document.querySelector('.ei-db-tablewrap'), b = [...document.querySelectorAll('.ei-db-acts .ei-db-link')];
+        return { side: w.scrollWidth > w.clientWidth + 2 || document.scrollingElement.scrollWidth > document.documentElement.clientWidth + 2,
+          off: b.filter((x) => { const r = x.getBoundingClientRect(); return r.right > w.getBoundingClientRect().right + 1; }).length, rows: document.querySelectorAll('.ei-db-table tbody tr').length }; });
+      ctx.check(!fit.side && !fit.off && fit.rows > 0, `EXI-090 ${w}x${h}: the recent cash book entries fit (cards), every button in view`, JSON.stringify(fit));
+      await ph.close();
+    }
+    await admin.close();
   },
 };
