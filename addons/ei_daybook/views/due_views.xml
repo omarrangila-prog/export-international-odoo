@@ -22,7 +22,7 @@
                 <field name="outstanding" sum="Outstanding" width="[140]"/>
                 <field name="partly_paid" optional="show" widget="boolean" width="[85]"/>
                 <field name="currency_id" column_invisible="1"/>
-                <button name="action_open_da" type="object" title="Open DA" aria-label="Open DA" icon="fa-external-link" width="44"/>
+                <button name="action_open_da" type="object" string="Open DA" class="btn-link"/>
             </list>
         </field>
     </record>

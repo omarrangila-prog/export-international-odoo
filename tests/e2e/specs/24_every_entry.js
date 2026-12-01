@@ -126,8 +126,8 @@ module.exports = {
         await m2o('da_line_id', da, da, row); await typeIn('received_mtl', '4', row); await typeIn('unit_rate', '200000', row); await typeIn('hs_code', '7208.3990', row);
         await typeIn('stated_total', '800000');
         await save(); await attach(); await header('Run checks');
-        const i = await one('ei.supplier.intake', [['invoice_number', '=', 'SUP-E-' + stamp]], ['state']);
-        return expect(i && i.state, 'matched', 'supplier invoice state');
+        const i = await one('ei.supplier.intake', [['invoice_number', '=', 'SUP-E-' + stamp]], ['state', 'issue_text']);
+        return expect(i && i.state, 'matched', 'supplier invoice state') + (i && i.issue_text ? ` (${i.issue_text.replace(/\s+/g, ' ').slice(0, 200)})` : '');
       });
 
       // 6 customer invoice from the verified loading

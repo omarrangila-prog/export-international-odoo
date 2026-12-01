@@ -59,7 +59,9 @@ module.exports = {
       .map((m) => ({ name: m.complete_name.replace('Export International/', ''), id: Number(m.action.split(',')[1]) }));
     ctx.check(menus.length >= 60, `34 the screens to check: ${menus.length} menu entries`, String(menus.length));
     // [label, CSS width, CSS height] (a zoom is the window divided by the zoom, as the browser lays it out)
-    const sizes = [['1360x610 at 100%', 1360, 610], ['1366x768 at 150%', 911, 512], ['768x1024 tablet', 768, 1024], ['390x844 phone', 390, 844]];
+    const only = process.env.EI_E2E_34_SIZES ? process.env.EI_E2E_34_SIZES.split(',') : null;
+    const sizes = [['1360x610 at 100%', 1360, 610], ['1366x768 at 150%', 911, 512], ['768x1024 tablet', 768, 1024], ['390x844 phone', 390, 844]]
+      .filter(([l]) => !only || only.some((o) => l.startsWith(o)));
     for (const [label, w, h] of sizes) {
       const s = await new Session(ctx, browser, 'admin', 'admin', [w, h], { timeout: 20000 }).start();
       const p = s.page, bad = []; let forms = 0;
