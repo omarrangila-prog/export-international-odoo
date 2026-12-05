@@ -1,6 +1,6 @@
 {
     'name': 'Export International - Easy Interface',
-    'version': '20.0.1.0.7',
+    'version': '20.0.1.0.8',
     'category': 'Accounting',
     'summary': 'Guided Home page, plain-language menus, cards, help text and a clean visual theme',
     'author': 'Odoovations',
@@ -31,6 +31,8 @@
             'ei_ui_theme/static/src/nav/chatter_toggle.xml',
             'ei_ui_theme/static/src/nav/page_tools.js',
             'ei_ui_theme/static/src/views/list_fit.js',
+            'ei_ui_theme/static/src/nav/back_button.js',
+            'ei_ui_theme/static/src/nav/back_button.xml',
             'ei_ui_theme/static/src/nav/page_tools.xml',
             'ei_ui_theme/static/src/nav/env_badge.js',
             'ei_ui_theme/static/src/nav/env_badge.xml',

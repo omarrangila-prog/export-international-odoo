@@ -214,6 +214,10 @@
 // the due date: three term buttons and the date on one line (29 Nov 2026)
 .ei-fd .ei-fd-due .ei-fd-qtyrow { flex-wrap: wrap; gap: 6px; }
 .ei-fd .ei-fd-due .ei-fd-qtyrow .ei-fd-term { white-space: nowrap; flex: none; }
-.ei-fd .ei-fd-due .ei-fd-qtyrow .ei-fd-duedate { flex: 1 1 160px; min-width: 150px; }
+.ei-fd .ei-fd-due .ei-fd-qtyrow .ei-fd-duedate { flex: 1 1 170px; min-width: 160px; font-size: 16px; font-weight: 600; }
+.ei-fd .ei-fd-back { margin-bottom: 8px; }
+.ei-fd .ei-fd-correct { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.ei-fd .ei-fd-duelong { margin: 6px 0 2px; font-size: 15px; } // the chosen due date in full words: day, month and year readable at any zoom
 .ei-fd-rename { margin-inline-start: 6px; }
 .ei-fd-ppinfo { margin: 6px 0 0; }
+.ei-fd .ei-fd-howfix { margin-top: 8px; font-size: 13.5px; summary { cursor: pointer; font-weight: 600; color: var(--ei-primary); } ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; } }

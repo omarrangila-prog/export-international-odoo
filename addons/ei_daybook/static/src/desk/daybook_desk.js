@@ -94,13 +94,23 @@ export class EiDaybookDesk extends Component {
         const e = this.state.e;
         return { date: e.date, amount: e.amount, credit_code_id: e.credit && e.credit.id, credit_narration: e.credit_narration,
             debit_code_id: e.debit && e.debit.id, debit_narration: e.debit_narration, chq_no: e.chq_no, slip_no: e.slip_no,
-            particular_date: e.particular_date, proof_ref: e.proof_ref };
+            particular_date: e.particular_date, proof_ref: e.proof_ref, duplicate_ok_reason: e.duplicate_ok_reason || "" };
     }
     async save(submit = false, next = false) {
         if (this.state.busy) { return; }
         this.state.busy = true;
         try {
-            const r = await this.call("desk_save", [this.kind, this.state.e.id || false, this.payload(), submit]);
+            let r;
+            try { r = await this.call("desk_save", [this.kind, this.state.e.id || false, this.payload(), submit]); }
+            catch (err) {
+                // the same date, amount and codes as another entry: two real payments are kept when the person says why (the old
+                // ledger has such days: two deposits of 150,000 from the same bank)
+                if (!/already has the same date, amount and codes/.test(this.state.error)) { throw err; }
+                const why = window.prompt(`${this.state.error}\n\nIf both payments are real, write why (for example: two separate deposits, slips 1 and 2):`);
+                if (!why || !why.trim()) { throw err; }
+                this.state.e.duplicate_ok_reason = why.trim();
+                r = await this.call("desk_save", [this.kind, this.state.e.id || false, this.payload(), submit]);
+            }
             this.state.list = r.list;
             const x = r.entry;
             this.notification.add(submit ? `${x.name}: ${x.state_label}.` : `${x.name} saved as a draft.`, { type: "success" });
@@ -111,12 +121,30 @@ export class EiDaybookDesk extends Component {
     edit(row) {
         this.state.e = { id: row.id, name: row.name, state: row.state, date: row.date, amount: String(row.amount), credit: row.credit,
             credit_narration: row.credit_narration, debit: row.debit, debit_narration: row.debit_narration, chq_no: row.chq_no, slip_no: row.slip_no,
-            particular_date: row.particular_date, proof_ref: row.proof_ref, missing_code: row.missing_code };
+            particular_date: row.particular_date, proof_ref: row.proof_ref, missing_code: row.missing_code, corrects: row.corrects };
         this.focus("#ei-db-amount");
     }
     async submit(row) {
         try { const r = await this.call("desk_submit", [this.kind, row.id]); this.state.list = r.list; this.notification.add(`${r.entry.name}: ${r.entry.state_label}.`, { type: "success" }); }
         catch { /* shown */ }
+    }
+    async withdraw(row) {
+        if (!window.confirm(`Take ${row.name} back from approval? It becomes a draft again, so you can correct it and submit it again.`)) { return; }
+        try { const r = await this.call("desk_withdraw", [this.kind, row.id]); this.state.list = r.list; this.edit(r.entry); this.notification.add(`${row.name} is a draft again: correct it, then submit it.`, { type: "success" }); }
+        catch { /* shown */ }
+    }
+    async correct(row) {
+        const why = window.prompt(`What is wrong with ${row.name}? (for example: wrong date, wrong amount, wrong party code)\n\nIt is reversed (both ledgers show the reversal) and a new draft with the same details opens for you to correct.`);
+        if (!why || !why.trim()) { return; }
+        try { const r = await this.call("desk_correct", [this.kind, row.id, why.trim()]); this.state.list = r.list; this.edit(r.entry);
+            this.notification.add(`${row.name} reversed. Correct the new draft ${r.entry.name}, then submit it.`, { type: "success" }); }
+        catch { /* shown */ }
+    }
+    // Back: to the screen before (or Home). Typed work that is not saved is never dropped without asking.
+    get unsaved() { const e = this.state.e; return !e.id && !!(e.amount || e.credit || e.debit || e.credit_narration || e.debit_narration); }
+    back() {
+        if (this.unsaved && !window.confirm("You have typed an entry that is not saved. Leave without saving it? (Cancel = stay and save it.)")) { return; }
+        this.env.config.historyBack();
     }
     async remove(row) {
         if (!window.confirm(`Delete draft ${row.name}? It was never approved; the deletion is recorded.`)) { return; }

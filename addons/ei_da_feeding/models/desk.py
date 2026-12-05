@@ -153,6 +153,9 @@ class EiFeedingDesk(models.AbstractModel):
         if not DA.has_access('read'):
             raise AccessError(_("Your role cannot see delivery advices."))
         rows = DA.search([('state', 'in', ('draft', 'under_review'))], order='write_date desc', limit=60)
+        # the DAs confirmed in the last 30 days follow, so a mistake found after approval is corrected from this screen too (4 Dec 2026)
+        since = fields.Date.subtract(fields.Date.context_today(self), days=30)
+        rows |= DA.search([('state', 'in', ('approved', 'fulfilled')), ('date', '>=', since)], order='write_date desc', limit=40)
         return {'rows': [{'id': d.id, 'name': d.name, 'parent': d.parent_partner_id.name or _("mill from the purchase code"), 'state': d.state,
                           'state_label': dict(d._fields['state'].selection).get(d.state), 'date': fields.Date.to_string(d.date),
                           'printed': d.printed_customer or '', 'coils': len(d.line_ids), 'mtl': d.total_mtl} for d in rows],
@@ -226,6 +229,46 @@ class EiFeedingDesk(models.AbstractModel):
         if len(opts) == 1:                          # one open contract quantity for this supplier: the DA counts against it
             d.write({'quota_id': opts[0]['id']})
         return d.id
+
+    def _pending_request(self, d):
+        if 'ei.approval.request' not in self.env:
+            return False
+        return self.env['ei.approval.request']._pending_for(d)
+
+    def _amended_by(self, d):
+        new = self.env['ei.da'].search([('previous_id', '=', d.id)], limit=1)
+        return new and '%s (amendment %s)' % (new.name, new.amendment_no) or ''
+
+    @api.model
+    def da_withdraw(self, da_id):
+        """A DA waiting for approval that is wrong: the person who submitted it takes it back. It is a draft again, is corrected on
+        this screen and submitted again; the checker's queue no longer shows it. Nobody else can take it back."""
+        d = self._da(da_id)
+        req = self._pending_request(d)
+        if d.state != 'under_review' or not req:
+            raise UserError(_("DA %s is not waiting for approval, so there is nothing to take back.", d.name))
+        req.sudo(False).with_user(self.env.user).action_withdraw()       # as the person asking: only the maker may take it back
+        return self.da_load(d.id)
+
+    @api.model
+    def da_correct(self, da_id, reason):
+        """A DA that is already approved is never edited in place. "Correct" opens an amendment: a draft copy with all its coils
+        (amendment 1, 2, ...). The person corrects what is wrong (date, rate, quantity, codes, due date...) and submits it; when it is
+        approved it takes the place of the old one everywhere (Due Payments, ledgers, reports), and the old one stays, marked
+        "Superseded by amendment", with the reason."""
+        d = self._da(da_id)
+        if not (reason or '').strip():
+            raise UserError(_("Write what is wrong with DA %s; the reason stays on both.", d.name))
+        if d.state not in ('approved', 'fulfilled'):
+            raise UserError(_("Only an approved DA is corrected this way (a draft is simply edited; a DA waiting for approval is first "
+                              "taken back)."))
+        if self.env['ei.da'].search_count([('previous_id', '=', d.id), ('state', 'not in', ('cancelled',))]):
+            raise UserError(_("DA %s already has a correction in progress: open that one.", d.name))
+        new = self.env['ei.da'].browse(d.action_amend()['res_id'])
+        note = _("Correction opened by %(u)s: %(r)s", u=self.env.user.name, r=reason.strip())
+        d.message_post(body=note)
+        new.message_post(body=note)
+        return self.da_load(new.id)
 
     @api.model
     def da_rename(self, da_id, name):
@@ -350,6 +393,10 @@ class EiFeedingDesk(models.AbstractModel):
         return {
             'id': d.id, 'name': d.name, 'state': d.state, 'state_label': dict(d._fields['state'].selection).get(d.state),
             'editable': d.state == 'draft' and d.has_access('write'), 'parent': d.parent_partner_id.name,
+            'can_withdraw': d.state == 'under_review' and bool(self._pending_request(d)) and self._pending_request(d).maker_id == self.env.user,
+            'can_correct': d.state in ('approved', 'fulfilled') and d.has_access('write'),
+            'amends': d.previous_id and '%s (amendment %s)' % (d.previous_id.name, d.previous_id.amendment_no) or '',
+            'amendment_no': d.amendment_no or 0, 'amended_by': d.state == 'amended' and self._amended_by(d) or '',
             'contract': d.contract_id and '%s - %s' % (d.contract_id.name, d.contract_id.contract_ref) or '', 'date': fields.Date.to_string(d.date),
             'parties_known': bool(d.parent_partner_id and d.contract_id),
             'order_datetime': d.order_datetime and fields.Datetime.context_timestamp(self.with_context(tz=self.env.user.tz or 'Asia/Karachi'), d.order_datetime).strftime('%Y-%m-%d %H:%M') or '',
@@ -471,6 +518,7 @@ class EiFeedingDesk(models.AbstractModel):
             'cn_amount': float(clean['cn_amount'] or 0) if clean['feeding_method'] == 'purchase_with_cn' else 0.0,
             'cn_text': (vals.get('cn_text') or '').strip() if clean['feeding_method'] == 'purchase_with_cn' else False,
             'purchase_rate': float(r['purchase_rate']), 'sale_rate': float(r['sale_rate']),
+            'purchase_rate_exact': float(r.get('purchase_rate_exact') or r['purchase_rate']),
             'coil_thickness': (vals.get('thickness') or '').strip() or False, 'coil_width': (vals.get('width') or '').strip() or False,
             'loss_reason': (vals.get('loss_reason') or '').strip() or False, 'rate_note': (vals.get('rate_note') or '').strip() or False,
             'size_note': ((vals.get('size_note') or '').strip() or False) if size else False,
@@ -487,7 +535,7 @@ class EiFeedingDesk(models.AbstractModel):
         }
         if write['customer_code_id'] and write['customer_id'] and self.env['ir.config_parameter'].sudo().get_bool('ei_da_feeding.link_codes_on_entry', False):
             self._link_code(self.env['ei.legacy.code'].browse(write['customer_code_id']), self.env['res.partner'].browse(write['customer_id']))
-        write.update(self._due(vals))
+        write.update(self._due(vals, d))
         Line = self.env['ei.da.line']
         if line_id:
             line = d.line_ids.filtered(lambda x: x.id == int(line_id))
@@ -505,15 +553,16 @@ class EiFeedingDesk(models.AbstractModel):
             d.write({'sold_out_id': line.customer_id.id})
         return line
 
-    def _due(self, vals):
-        """Due date: typed, or the sales date (else today) + 5 / 10 / 20 days. Calendar days, in the company's time zone."""
+    def _due(self, vals, d=None):
+        """Due date: typed, or the sales date (else the DA date, else today) + 5 / 10 / 20 / 30 / 40 / 60 days. Calendar days
+        (to be confirmed by the client), never counted from the day the screen is opened."""
         term = int(vals.get('pay_term_days') or 0)
         if vals.get('due_date') and not term:
             return {'due_date': vals['due_date'], 'pay_term_days': 0}
         if term:
             if term < 0 or term > 365:
                 raise UserError(_("Payment term: 0 to 365 days."))
-            start = fields.Date.to_date(vals.get('sales_date')) or fields.Date.context_today(self)
+            start = fields.Date.to_date(vals.get('sales_date')) or (d and d.date) or fields.Date.context_today(self)
             return {'due_date': fields.Date.add(start, days=term), 'pay_term_days': term}
         return {'due_date': False, 'pay_term_days': 0}
 
@@ -691,7 +740,7 @@ class EiFeedingDesk(models.AbstractModel):
                    'purchase_after': str(r['purchase_rate']), 'sale_after': str(r['sale_rate']), 'spread_after': str(r['spread_per_mtl'])}
             tot['purchase_before'] += fe.money(before[0] * q); tot['sale_before'] += fe.money(before[1] * q)
             tot['spread_before'] += Decimal(str(l.gross_spread))
-            tot['purchase_after'] += fe.money(r['purchase_rate'] * q); tot['sale_after'] += fe.money(r['sale_rate'] * q)
+            tot['purchase_after'] += fe.money(r['purchase_rate_exact'] * q); tot['sale_after'] += fe.money(r['sale_rate'] * q)
             tot['spread_after'] += r['total_spread']
             changed.append(row); plans.append((l, vals, r))
         if not changed:

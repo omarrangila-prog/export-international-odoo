@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Order request and customer ledger (client, 2 Dec 2026): choose, then View on screen, Print (PDF) or Excel. -->
+    <record id="ei_order_request_form" model="ir.ui.view">
+        <field name="name">ei.order.request.form</field>
+        <field name="model">ei.order.request</field>
+        <field name="arch" type="xml">
+            <form string="Order request">
+                <p class="text-muted">The day's purchase summary, one sheet per supplier and purchasing company, from the approved DA coils of that
+                    date. VALUE is the purchase value (not the sale). Leave Supplier or Purchasing company empty to get every sheet of the day.</p>
+                <group>
+                    <group><field name="date"/><field name="supplier_id" options="{'no_create': True}"/><field name="purchaser_id" options="{'no_create': True}"/></group>
+                    <group><field name="opening"/></group>
+                </group>
+                <footer>
+                    <button name="action_preview" type="object" string="View on screen" class="btn-primary"/>
+                    <button name="action_print" type="object" string="Print (PDF)" class="btn-secondary"/>
+                    <button name="action_excel" type="object" string="Excel" class="btn-secondary"/>
+                    <button special="cancel" string="Close" class="btn-link"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="ei_order_request_action" model="ir.actions.act_window">
+        <field name="name">Order request (supplier sheets)</field>
+        <field name="res_model">ei.order.request</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="help" type="html"><p>Choose a date (and a supplier or purchasing company), then View on screen, Print or Excel.</p></field>
+    </record>
+
+    <record id="ei_customer_ledger_form" model="ir.ui.view">
+        <field name="name">ei.customer.ledger.form</field>
+        <field name="model">ei.customer.ledger</field>
+        <field name="arch" type="xml">
+            <form string="Customer ledger">
+                <p class="text-muted">One customer code, as the old ledger printed it: opening balance, every approved sale and every approved receipt,
+                    the running balance, due date, lifting date, and the payment due / not due.</p>
+                <group>
+                    <group><field name="code_id" options="{'no_create': True}" placeholder="Code or name, e.g. 1.24"/><field name="date_from"/><field name="date_to"/></group>
+                    <group><field name="as_of" placeholder="the To date"/><field name="whole_rupees"/></group>
+                </group>
+                <footer>
+                    <button name="action_preview" type="object" string="View on screen" class="btn-primary"/>
+                    <button name="action_print" type="object" string="Print (PDF)" class="btn-secondary"/>
+                    <button name="action_excel" type="object" string="Excel" class="btn-secondary"/>
+                    <button special="cancel" string="Close" class="btn-link"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="ei_customer_ledger_action" model="ir.actions.act_window">
+        <field name="name">Customer ledger (as the old ledger)</field>
+        <field name="res_model">ei.customer.ledger</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="help" type="html"><p>Choose a customer code and the dates, then View on screen, Print or Excel.</p></field>
+    </record>
+
+    <menuitem id="menu_ei_order_request" name="Order request (supplier sheets)" parent="menu_ei_top_entries" action="ei_order_request_action" sequence="35"
+              groups="ei_contract_da.group_ei_contract_staff,ei_contract_da.group_ei_contract_approver,ei_legacy_master.group_ei_auditor,ei_management_dashboard.group_ei_management"/>
+    <menuitem id="menu_ei_customer_ledger" name="Customer ledger (as the old ledger)" parent="ei_da_feeding.menu_ei_ledgers" action="ei_customer_ledger_action" sequence="5"
+              groups="ei_contract_da.group_ei_contract_staff,ei_bank_operations.group_ei_bank_officer,ei_bank_operations.group_ei_bank_approver,ei_cashbook.group_ei_cash_clerk,ei_cashbook.group_ei_cash_approver,ei_legacy_master.group_ei_auditor,ei_management_dashboard.group_ei_management"/>
+</odoo>

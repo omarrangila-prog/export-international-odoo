@@ -31,3 +31,6 @@
     th, td { padding: 8px 8px; border-bottom: 1px solid var(--ei-line); text-align: left; vertical-align: top; }
     th { font-size: 12.5px; color: var(--ei-muted); } .is-r { text-align: right; } tr.is-sel { background: var(--ei-primary-soft); } }
 .ei-db-acts { white-space: nowrap; .ei-db-link { display: block; padding: 1px 0; } }   // stacked: Edit / Submit / Delete / Full form all in view
+
+.ei-db-headbtns { display: flex; gap: 8px; flex-wrap: wrap; }
+.ei-db-howfix { margin-top: 10px; font-size: 13.5px; summary { cursor: pointer; font-weight: 600; color: var(--ei-primary); } ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; } }

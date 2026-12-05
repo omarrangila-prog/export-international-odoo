@@ -161,12 +161,28 @@
                         <t t-set="d" t-value="this.state.da"/>
                         <div class="ei-fd-dahead">
                             <div>
-                                <h2 class="ei-fd-daname">DA <t t-out="d.name"/> <span t-att-class="'ei-fd-chip ' + (d.state === 'draft' ? 'is-neutral' : 'is-warn')" t-out="d.state_label"/> <small class="ei-fd-muted ei-fd-dadate" t-out="this.dmy(d.date)"/></h2>
+                                <button type="button" class="ei-fd-btn is-sm ei-fd-back" t-on-click="() => this.closeDa()"><span aria-hidden="true">←</span> Back to entries</button>
+                                <h2 class="ei-fd-daname">DA <t t-out="d.name"/> <small t-if="d.amendment_no" class="ei-fd-chip is-warn">amendment <t t-out="d.amendment_no"/></small> <span t-att-class="'ei-fd-chip ' + (d.state === 'draft' ? 'is-neutral' : 'is-warn')" t-out="d.state_label"/> <small class="ei-fd-muted ei-fd-dadate" t-out="this.dmy(d.date)"/></h2>
                                 <p t-if="d.parties_known" class="ei-fd-chain"><b t-out="d.supplier"/> <span aria-hidden="true">→</span> <b t-out="d.purchase_in or 'Purchase (IN) not set'"/> <span aria-hidden="true">→</span>
                                     <b t-if="d.sold_out" t-out="d.sold_out.name"/><span t-else="" class="ei-fd-chip is-neutral">Not sold yet</span>
                                     <small class="ei-fd-muted"> (from the codes)</small></p>
                                 <p t-else="" class="ei-fd-chain ei-fd-muted">The mill and the buyer are taken from the first coil's purchase code; the customer from its sales code.</p>
                                 <button t-if="d.editable" type="button" class="ei-fd-link ei-fd-rename" t-on-click="() => this.renameDa()">Edit DA No</button>
+                                <p t-if="d.amends" class="ei-fd-okline ei-fd-amends">This is the correction of DA <b t-out="d.amends"/>. When it is approved it takes its place everywhere; the old one stays, marked as superseded.</p>
+                                <p t-if="d.amended_by" class="ei-fd-warnbox ei-fd-amendedby">Superseded: corrected by <b t-out="d.amended_by"/>. This DA no longer counts in the ledgers or Due Payments.</p>
+                                <div t-if="d.can_withdraw or d.can_correct" class="ei-fd-correct">
+                                    <button t-if="d.can_withdraw" type="button" class="ei-fd-btn is-sm ei-fd-withdraw" t-on-click="() => this.withdrawDa()">Take back to correct</button>
+                                    <button t-if="d.can_correct" type="button" class="ei-fd-btn is-sm ei-fd-correctbtn" t-on-click="() => this.correctDa()">Correct this DA…</button>
+                                    <small class="ei-fd-muted"><t t-if="d.can_withdraw">It is waiting for approval: take it back, correct it and submit it again.</t><t t-else="">It is approved, so it is not changed in place: a corrected copy (amendment) is opened for you to fix and submit.</t></small>
+                                </div>
+                                <details class="ei-fd-howfix">
+                                    <summary>How to correct a mistake</summary>
+                                    <ul>
+                                        <li><b>Not submitted yet (draft):</b> change the box and save. Wrong DA number: <i>Edit DA No</i>. Wrong item size or grade: <i>Edit details</i> on the coil. Wrong rate, weight, code or due date: <i>Edit</i> the coil.</li>
+                                        <li><b>Waiting for approval:</b> <i>Take back to correct</i>. It is a draft again; correct it and submit it again.</li>
+                                        <li><b>Approved:</b> <i>Correct this DA…</i> and write what is wrong. A corrected copy opens with all its coils. Fix it and submit it. When it is approved it replaces the old DA in the ledgers, Due Payments and reports; the old one stays, marked as superseded, with your reason.</li>
+                                    </ul>
+                                </details>
                                 <div t-if="this.state.soldChange" class="ei-fd-soldbox">
                                     <t t-set="sc" t-value="this.state.soldChange"/>
                                     <t t-if="!sc.picked">
@@ -568,11 +584,12 @@
                                     <div class="ei-fd-fields">
                                         <label class="ei-fd-field is-short"><span>GST code</span><input class="ei-fd-in ei-fd-gst" t-att-value="l.gst_code" placeholder="0.00" t-on-input="(ev) => this.setLine('gst_code', ev)"/></label>
                                         <label class="ei-fd-field"><span>Sales date</span><input class="ei-fd-in ei-fd-salesdate" type="date" t-att-value="l.sales_date" t-on-input="(ev) => this.setSalesDate(ev)"/></label>
-                                        <div class="ei-fd-field is-wide ei-fd-due"><span>Due date <small class="ei-fd-muted">(5, 10 or 20 days from the sales date, or type the date)</small></span>
+                                        <div class="ei-fd-field is-wide ei-fd-due"><span>Due date <small class="ei-fd-muted">(5, 10, 20, 30, 40 or 60 days from the sales date, or type the date)</small></span>
                                             <div class="ei-fd-qtyrow">
                                                 <button t-foreach="this.terms" t-as="t" t-key="t" type="button" t-att-class="'ei-fd-btn is-sm ei-fd-term' + (l.pay_term_days === t ? ' is-primary' : '')" t-on-click="() => this.setTerm(t)"><t t-out="t"/> days</button>
                                                 <input class="ei-fd-in ei-fd-duedate" type="date" t-att-value="l.due_date" t-on-input="(ev) => this.setDue(ev)" aria-label="Due date"/>
                                             </div>
+                                            <p t-if="l.due_date" class="ei-fd-duelong">Due on <b t-out="this.dueLong(l.due_date)"/><t t-if="l.pay_term_days"> (<t t-out="l.pay_term_days"/> days from <t t-out="this.dueLong(this.termBase)"/>)</t></p>
                                             <em class="ei-fd-hint">In the customer ledger once approved; in Due Payments from this date while unpaid.</em></div>
                                         <label class="ei-fd-field"><span>Inv. number</span><input class="ei-fd-in ei-fd-invno" t-att-value="l.inv_number" t-on-input="(ev) => this.setLine('inv_number', ev)"/></label>
                                         <label class="ei-fd-field"><span>Inv. date</span><input class="ei-fd-in ei-fd-invdate" type="date" t-att-value="l.inv_date" t-on-input="(ev) => this.setLine('inv_date', ev)"/></label>

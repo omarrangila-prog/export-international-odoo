@@ -69,7 +69,7 @@ class EiDuePayment(models.Model):
                        SUM(CASE WHEN NOT is_opening THEN credit ELSE 0 END) - SUM(CASE WHEN NOT is_opening THEN debit ELSE 0 END)
                        - SUM(CASE WHEN is_opening THEN debit - credit ELSE 0 END) AS paid
                   FROM %(legs)s legs
-                 WHERE state = 'approved'
+                 WHERE state IN ('approved', 'reversed')          -- a reversed receipt still counts; its reversal (approved) cancels it
                  GROUP BY company_id, code_id
             )
             SELECT s.id, s.id AS line_id, s.da_id, s.company_id, s.currency_id, s.code_id, s.customer_id, s.sales_date, s.due_date,

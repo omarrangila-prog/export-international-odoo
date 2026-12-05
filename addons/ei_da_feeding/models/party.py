@@ -7,6 +7,9 @@ The operator types one DA on one screen. Behind it the system keeps a "feeding a
 ei.contract of type 'feeding', opened by the system, clearly labelled as NOT a signed contract. It only gives the DA its
 place in the existing chain (orders, lifting, invoices, reports); it carries no agreed quantity and no agreed rate."""
 import json
+from decimal import Decimal
+
+from . import feeding_engine as fe
 
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
@@ -115,7 +118,10 @@ class EiDaLine(models.Model):
     coil_width = fields.Char('Width')
     da_purchase_in_id = fields.Many2one(related='da_id.purchase_in_id', store=True, string='Purchase (IN)')
     sale_amount = fields.Monetary('Sale amount', compute='_compute_amounts', store=True, currency_field='currency_id')
-    purchase_amount = fields.Monetary('Purchase amount', compute='_compute_amounts', store=True, currency_field='currency_id')
+    purchase_amount = fields.Monetary('Purchase amount', compute='_compute_amounts', store=True, currency_field='currency_id',
+                                      help="Quantity x the purchase rate before it is rounded to paisa, rounded once (as the client's FoxPro order request).")
+    purchase_rate_exact = fields.Float('Purchase rate (full precision)', digits=(20, 10), readonly=True, copy=False,
+                                       help="The formula's purchase rate before rounding to paisa; the purchase value uses it.")
     sold_status = fields.Selection([('sold', 'Sold'), ('unsold', 'Not sold yet')], compute='_compute_sold_status', store=True, string='Sale')
 
     trace_invoice = fields.Char('Invoice No', compute='_compute_trace', help="Supplier invoice number(s) recorded on the daily order lines of this coil.")
@@ -131,12 +137,13 @@ class EiDaLine(models.Model):
             lifted = l.lifted_mtl or 0.0
             l.lifting_status = 'none' if lifted <= 1e-9 else ('done' if lifted + 1e-9 >= (l.mtl or 0.0) else 'part')
 
-    @api.depends('mtl', 'sale_rate', 'purchase_rate')
+    @api.depends('mtl', 'sale_rate', 'purchase_rate', 'purchase_rate_exact')
     def _compute_amounts(self):
         for l in self:
             cur = l.currency_id or self.env.company.currency_id
             l.sale_amount = cur.round((l.mtl or 0.0) * (l.sale_rate or 0.0))
-            l.purchase_amount = cur.round((l.mtl or 0.0) * (l.purchase_rate or 0.0))
+            rate = l.purchase_rate_exact if l.purchase_rate_exact and abs(l.purchase_rate_exact - (l.purchase_rate or 0.0)) < 0.01 else l.purchase_rate
+            l.purchase_amount = float(fe.money(Decimal(str(l.mtl or 0.0)) * Decimal(str(rate or 0.0))))
 
     @api.depends('customer_id')
     def _compute_sold_status(self):

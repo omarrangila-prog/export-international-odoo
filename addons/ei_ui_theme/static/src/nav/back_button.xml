@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="ei_ui_theme.ControlPanelBack" t-inherit="web.ControlPanel" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('o_control_panel_main_buttons')]" position="before">
+            <t t-set="eiBack" t-value="this.eiBack"/>
+            <button t-if="eiBack" type="button" class="btn ei-back-btn d-print-none" data-hotkey="shift+b"
+                    t-att-title="eiBack.label ? 'Back to ' + eiBack.label : 'Back to the list'" t-on-click="() => this.eiGoBack()">
+                <span aria-hidden="true">←</span> Back<span t-if="eiBack.label" class="ei-back-to"> to <t t-out="eiBack.label"/></span>
+            </button>
+        </xpath>
+    </t>
+</templates>

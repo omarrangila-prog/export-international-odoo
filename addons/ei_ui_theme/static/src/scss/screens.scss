@@ -300,3 +300,11 @@ body.ei-density-compact { .o_list_table tbody tr.o_data_row td { padding-block: 
     .ei-easy-sides .o_horizontal_separator, .ei-easy-sides .o_form_label { font-weight: 600; }
 }
 .o_form_view .ei-easy .o_field_radio input, .o_form_view .ei-easy input[type="checkbox"] { min-height: 0; font-size: inherit; }
+
+// the Back button (4 Dec 2026): first in the title row, in words, big enough to see and to tap at any zoom
+.o_control_panel .ei-back-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; flex: none;
+    border: 1px solid var(--h-edge); background: var(--ei-card); color: var(--ei-text); font-weight: 600; font-size: 14px; white-space: nowrap; max-width: 260px;
+    .ei-back-to { overflow: hidden; text-overflow: ellipsis; max-width: 170px; color: var(--ei-muted); font-weight: 500; }
+    &:hover, &:focus-visible { background: var(--ei-primary-soft); color: var(--ei-primary); }
+    &:focus-visible { outline: 3px solid var(--ei-focus); outline-offset: 2px; } }
+@media (max-width: 767.98px) { .o_control_panel .ei-back-btn .ei-back-to { display: none; } }

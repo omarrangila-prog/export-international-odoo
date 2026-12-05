@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Order request and customer ledger, printed like the client's old sheets (4 Dec 2026). Landscape A4, header row repeated on every page. -->
+    <record id="paperformat_ei_landscape" model="report.paperformat">
+        <field name="name">Export International A4 landscape</field>
+        <field name="format">A4</field>
+        <field name="orientation">Landscape</field>
+        <field name="margin_top">10</field><field name="margin_bottom">10</field><field name="margin_left">7</field><field name="margin_right">7</field>
+        <field name="header_line" eval="False"/><field name="header_spacing">0</field><field name="dpi">90</field>
+    </record>
+
+    <record id="action_report_order_request" model="ir.actions.report">
+        <field name="name">Order request</field>
+        <field name="model">ei.order.request</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">ei_daybook.report_order_request</field>
+        <field name="paperformat_id" ref="paperformat_ei_landscape"/>
+        <field name="print_report_name">'Order request %s' % object.date</field>
+    </record>
+    <record id="action_report_order_request_html" model="ir.actions.report">
+        <field name="name">Order request (screen)</field>
+        <field name="model">ei.order.request</field>
+        <field name="report_type">qweb-html</field>
+        <field name="report_name">ei_daybook.report_order_request</field>
+    </record>
+    <record id="action_report_customer_ledger" model="ir.actions.report">
+        <field name="name">Customer ledger</field>
+        <field name="model">ei.customer.ledger</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">ei_daybook.report_customer_ledger</field>
+        <field name="paperformat_id" ref="paperformat_ei_landscape"/>
+        <field name="print_report_name">'Ledger %s %s' % (object.code_id.legacy_code, object.date_to)</field>
+    </record>
+    <record id="action_report_customer_ledger_html" model="ir.actions.report">
+        <field name="name">Customer ledger (screen)</field>
+        <field name="model">ei.customer.ledger</field>
+        <field name="report_type">qweb-html</field>
+        <field name="report_name">ei_daybook.report_customer_ledger</field>
+    </record>
+
+    <template id="ei_legacy_sheet_style">
+        <style>
+            .ei-sheet { font-family: "DejaVu Sans Mono", "Courier New", monospace; font-size: 9.5px; color: #000; }
+            .ei-sheet table { width: 100%; border-collapse: collapse; }
+            .ei-sheet thead { display: table-header-group; }
+            .ei-sheet tr { page-break-inside: avoid; }
+            .ei-sheet th, .ei-sheet td { border: 1px solid #555; padding: 2px 4px; vertical-align: top; }
+            .ei-sheet th { background: #e6e6e6; font-size: 8.5px; text-align: center; }
+            .ei-sheet .r { text-align: right; white-space: nowrap; }
+            .ei-sheet .c { text-align: center; }
+            .ei-sheet .box { display: inline-block; border: 1px solid #555; background: #eee; padding: 2px 14px; font-weight: bold; }
+            .ei-sheet .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+            .ei-sheet .note { font-family: Arial, sans-serif; font-size: 8.5px; color: #444; margin-top: 6px; }
+            .ei-sheet .tot td { font-weight: bold; background: #f2f2f2; }
+            .ei-sheet .sheet + .sheet { page-break-before: always; }
+            .ei-sheet .foot { margin-left: auto; width: 320px; margin-top: 8px; }
+            .ei-sheet .foot td { border: 0; border-bottom: 1px solid #555; font-weight: bold; }
+        </style>
+    </template>
+
+    <template id="report_order_request">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="w">
+                <t t-call="web.basic_layout">
+                    <t t-call="ei_daybook.ei_legacy_sheet_style"/>
+                    <div class="page ei-sheet">
+                        <div t-foreach="w.sheets()" t-as="s" class="sheet">
+                            <table style="border:0; margin-bottom:6px"><tr>
+                                <td style="border:0; width:33%"><span class="box" t-out="s['purchaser']"/></td>
+                                <td style="border:0; width:34%; text-align:center"><span class="box">DATE</span> <span class="box" t-out="s['date']"/></td>
+                                <td style="border:0; width:33%; text-align:right"><span class="box"><t t-out="s['supplier']"/> (<t t-out="s['method']"/>)</span></td>
+                            </tr></table>
+                            <table>
+                                <thead><tr>
+                                    <th>ORDER</th><th>PARTY</th><th>CN</th><th>INV_DATE</th><th>INV NUMBER &amp; DATE</th><th>MTL_FINAL</th><th>ITEM</th>
+                                    <th>THICK</th><th>WIDTH</th><th>D-1</th><th>GRADE</th><th>RATE</th><th>WEIGHT</th><th>RATE WITHOUT COMMISSION</th>
+                                    <th>VALUE</th><th>PAYMENT</th><th>BALANCE</th></tr></thead>
+                                <tbody>
+                                    <tr t-if="s['opening_given']"><td colspan="16" class="r">Balance brought forward</td>
+                                        <td class="r" t-out="w.fmt(s['opening'], 2)"/></tr>
+                                    <tr t-foreach="s['rows']" t-as="r">
+                                        <td t-out="r['order']"/><td t-out="r['party']"/><td t-out="r['cn']"/><td class="c" t-out="r['inv_date']"/>
+                                        <td t-out="r['inv_no_date']"/><td class="c" t-out="r['mtl_final']"/><td t-out="r['item']"/>
+                                        <td class="r" t-out="r['thick']"/><td class="r" t-out="r['width']"/><td t-out="r['d1']"/><td class="c" t-out="r['grade']"/>
+                                        <td class="r" t-out="w.fmt(r['rate'], 2)"/><td class="r" t-out="w.fmt(r['weight'], 3)"/>
+                                        <td class="r" t-out="w.fmt(r['rate_wo_comm'], 2)"/><td class="r" t-out="w.fmt(r['value'], 2)"/>
+                                        <td class="c">-</td><td class="r" t-out="w.fmt(r['balance'], 2)"/>
+                                    </tr>
+                                    <tr class="tot"><td colspan="12">TOTAL (<t t-out="len(s['rows'])"/> coil(s))</td>
+                                        <td class="r" t-out="w.fmt(s['total_weight'], 3)"/><td/>
+                                        <td class="r" t-out="w.fmt(s['total_value'], 2)"/><td/>
+                                        <td class="r" t-out="w.fmt(s['closing'], 2)"/></tr>
+                                </tbody>
+                            </table>
+                            <p class="note">VALUE = purchase value of the coil (weight x the purchase rate before it is rounded to paisa, rounded once), not the sale.
+                                Approved DA coils of this date only. <t t-if="not s['opening_given']">Balance brought forward: not given, so BALANCE starts at 0.</t>
+                                PAYMENT is not filled: what it should show is waiting for your confirmation.</p>
+                        </div>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <template id="report_customer_ledger">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="w">
+                <t t-set="d" t-value="w.ledger()"/>
+                <t t-call="web.basic_layout">
+                    <t t-call="ei_daybook.ei_legacy_sheet_style"/>
+                    <div class="page ei-sheet">
+                        <table style="border:0"><tr>
+                            <td style="border:0; font-size:13px; font-weight:bold" t-out="d['name']"/>
+                            <td style="border:0; font-size:13px; font-weight:bold; text-align:right" t-out="d['code']"/></tr>
+                            <tr><td style="border:0">FROM <t t-out="d['from']"/> TO <t t-out="d['to']"/></td>
+                                <td style="border:0; text-align:right">Current Date:- <t t-out="d['printed']"/></td></tr></table>
+                        <table>
+                            <thead><tr><th>DATE</th><th>DESCRIPTION</th><th>QTY</th><th>RATE</th><th>M/DAYS</th><th>DEBIT</th><th>CREDIT</th>
+                                <th>DC</th><th>BAL.AMOUNT</th><th>DUE DATE</th><th>LIFTING DT</th></tr></thead>
+                            <tbody>
+                                <tr><td/><td class="c">Opening Bal.</td><td/><td/><td/><td/><td/><td class="c" t-out="d['opening_dc']"/>
+                                    <td class="r" t-out="w.money(abs(d['opening']))"/><td/><td/></tr>
+                                <tr t-foreach="d['rows']" t-as="r">
+                                    <td class="c" t-out="r['date']"/><td t-out="r['description']"/>
+                                    <td class="r" t-out="w.fmt(r['qty'], 3)"/><td class="r" t-out="w.rate_text(r['rate'])"/>
+                                    <td class="r" t-out="r['mdays']"/><td class="r" t-out="w.money(r['debit'])"/><td class="r" t-out="w.money(r['credit'])"/>
+                                    <td class="c" t-out="r['dc']"/><td class="r" t-out="w.money(r['balance'])"/>
+                                    <td class="c" t-out="r['due_date']"/><td class="c" t-out="r['lifting']"/></tr>
+                                <tr class="tot"><td/><td class="r">TOTAL :</td><td class="r" t-out="w.fmt(d['total_qty'], 3)"/><td/><td/>
+                                    <td class="r" t-out="w.money(d['total_debit'])"/><td class="r" t-out="w.money(d['total_credit'])"/><td class="c" t-out="d['closing_dc']"/>
+                                    <td class="r" t-out="w.money(abs(d['closing']))"/><td/><td/></tr>
+                            </tbody>
+                        </table>
+                        <table class="foot">
+                            <tr><td>PAYMENT NOT DUE</td><td class="r" t-out="w.money(d['not_due'])"/></tr>
+                            <tr><td>PAYMENT DUE</td><td class="r" t-out="w.money(d['due'])"/></tr>
+                        </table>
+                        <p class="note">Due as of <t t-out="d['as_of']"/>. Approved sales and approved day-book entries only; a corrected DA shows its correction.
+                            <t t-if="d['whole_rupees']">Amounts in whole rupees, as the old ledger.</t> M/DAYS = days from the sale to <t t-out="d['as_of']"/> (to be confirmed).
+                            A sale without a due date counts as due.</p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

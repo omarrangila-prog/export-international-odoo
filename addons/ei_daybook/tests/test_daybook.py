@@ -40,6 +40,7 @@ class TestDaybook(TransactionCase):
         (cls.party_a | cls.party_b | cls.bank_a | cls.bank_b | cls.safe | cls.bank_c).with_context(ei_system_write=True).write(
             {'verification_status': 'approved'})        # verified by the accountant
         cls.unverified = code('T.77', 'CUSTOMER', 'TEST PARTY NOT VERIFIED')
+        cls.purchase_code = code('T.91', 'FOR PURCHASE', 'TEST MILL PUR & SLS')
         cls.E = cls.env['ei.daybook.entry']
         cls.R = cls.env['ei.approval.request']
 
@@ -82,7 +83,7 @@ class TestDaybook(TransactionCase):
         with self.assertRaisesRegex(UserError, 'ONE code'):
             self.entry(user=self.maker, kind='opening', amount=14603760, credit_code_id=self.safe.id, debit_code_id=self.bank_c.id)
         with self.assertRaisesRegex(UserError, 'BANK code'):
-            self.entry(kind='opening', amount=14603760, credit_code_id=self.party_a.id, debit_code_id=False)
+            self.entry(kind='opening', amount=14603760, credit_code_id=self.purchase_code.id, debit_code_id=False)
         o = self.approve(self.entry(kind='opening', amount=14603760, credit_code_id=self.safe.id, debit_code_id=False,
                                     credit_narration='BALANCE BROUGHT FORWARD'), user=self.checker)
         c = self.approve(self.entry(kind='cash', amount=10000, credit_code_id=self.bank_c.id, debit_code_id=self.party_a.id, chq_no='TEST-1'))

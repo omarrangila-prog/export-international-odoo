@@ -72,6 +72,7 @@ def feed(method, quantity, steps=None, rounding_mode='final_only', basic_rate=No
         if purchase_rate in (None, '') or sale_rate in (None, ''):
             raise FeedingError("Type both the purchase rate and the sale rate.")
         purchase, sale, mill = money(purchase_rate), money(sale_rate), None
+        purchase_exact = purchase
         rows += [{'key': 'purchase', 'label': "Purchase rate (typed)", 'value': purchase},
                  {'key': 'sale', 'label': "Sale rate (typed)", 'value': sale}]
     else:
@@ -99,6 +100,12 @@ def feed(method, quantity, steps=None, rounding_mode='final_only', basic_rate=No
                          'on': r['base_ref'], 'param': str(r['param_value']) if r['param_value'] is not None else ''})
         mill = values['mill_rate']
         purchase = values['final_net_purchase_rate'] if basis == 'with_cn' else values['dealer_net_purchase_rate']
+        # the same rate before it is rounded to paisa: the line value is quantity x this rate, rounded once at the end
+        # (the client's FoxPro order request: 1.274 x 202,379.164944 = 257,831.06, not 1.274 x 202,379.16 = 257,831.05)
+        _x, exact = fe.evaluate(steps, basic_rate, 1, p, 10, rounding_mode)
+        purchase_exact = exact['final_net_purchase_rate'] if basis == 'with_cn' else exact['dealer_net_purchase_rate']
+        if rounding_mode == 'each_step':      # a formula rounded at every step has no finer rate
+            purchase_exact = purchase
         if sale_rate not in (None, ''):
             sale = money(sale_rate)
         else:
@@ -113,7 +120,7 @@ def feed(method, quantity, steps=None, rounding_mode='final_only', basic_rate=No
     spread = money(sale - purchase)
     total = money(spread * qty)
     return {
-        'method': method, 'label': label, 'purchase_rate': purchase, 'sale_rate': sale, 'mill_rate': mill,
+        'method': method, 'label': label, 'purchase_rate': purchase, 'sale_rate': sale, 'mill_rate': mill, 'purchase_rate_exact': purchase_exact,
         'sale_offset': None if mill is None else money(sale - mill), 'spread_per_mtl': spread, 'quantity': qty,
         'total_spread': total, 'result': 'profit' if spread > 0 else 'loss' if spread < 0 else 'even', 'rows': rows,
     }

@@ -31,7 +31,7 @@ const blankLine = () => ({
 });
 // a date plus n calendar days, as YYYY-MM-DD (the server works the due date out the same way)
 const addDays = (day, n) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day || ""); if (!m) { return ""; } const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + n)); return d.toISOString().slice(0, 10); };
-const TERMS = [5, 10, 20];
+const TERMS = [5, 10, 20, 30, 40, 60];          // quick payment terms (client, 29 Nov and 4 Dec 2026); a date can also be typed
 // the quantity as typed, in its unit, turned into kg without floating-point dust (4.574 MTL -> "4574")
 const kgOf = (qty, unit) => {
     const n = toNum(qty);
@@ -434,7 +434,14 @@ export class EiDaFeeding extends Component {
     }
     setTerm(days) {
         const l = this.state.line;
-        l.pay_term_days = days; l.due_date = days ? addDays(l.sales_date || localDay(), days) : l.due_date; this.state.lineDirty = true;
+        // counted from the sales date (else the DA date), never from the day the screen is open
+        l.pay_term_days = days; l.due_date = days ? addDays(this.termBase, days) : l.due_date; this.state.lineDirty = true;
+    }
+    get termBase() { const l = this.state.line; return l.sales_date || (this.state.da && this.state.da.date) || localDay(); }
+    dueLong(day) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day || ""); if (!m) { return ""; }
+        const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+        return d.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "long", year: "numeric", timeZone: "UTC" });
     }
     setDue(ev) { const l = this.state.line; l.due_date = ev.target.value; l.pay_term_days = 0; this.state.lineDirty = true; }
     setSalesDate(ev) {
@@ -698,6 +705,22 @@ export class EiDaFeeding extends Component {
             this.toast(r.state === "approved" ? "DA confirmed." + (r.next && !r.next.error ? " Next: the daily order request is ready." : "")
                 : (r.approval && r.approval.needs_assignment ? "Submitted. Assignment required: an administrator has been told." : `Submitted for approval${who}.`));
         } catch { /* shown */ } finally { this.state.busy = false; }
+    }
+    // Back to the list of entries: the DA stays as saved; a coil with unsaved changes asks first
+    closeDa() {
+        if (this.state.line && !this.closeLine()) { return; }
+        this.state.da = null; this.state.line = null; this.state.preview = null; this.state.next = null; this.loadList();
+    }
+    async withdrawDa() {
+        const d = this.state.da;
+        if (!window.confirm(`Take DA ${d.name} back from approval? It becomes a draft again, so you can correct it and submit it again.`)) { return; }
+        try { this.setDa(await this.call("da_withdraw", [d.id])); await this.loadList(); this.toast(`DA ${d.name} is a draft again: correct it, then submit it.`); } catch { /* shown */ }
+    }
+    async correctDa() {
+        const d = this.state.da;
+        const why = window.prompt(`What is wrong with DA ${d.name}? (for example: wrong date, wrong sale rate, wrong sales code)\n\nA corrected copy is opened; the approved DA is not changed until the copy is approved.`);
+        if (!why || !why.trim()) { return; }
+        try { const r = await this.call("da_correct", [d.id, why.trim()]); this.setDa(r); await this.loadList(); this.toast(`Correction of DA ${d.name} opened: fix the coils, then submit it.`); } catch { /* shown */ }
     }
     async deleteDa() {
         const d = this.state.da;

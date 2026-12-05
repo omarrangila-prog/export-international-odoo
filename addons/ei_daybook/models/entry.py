@@ -72,6 +72,8 @@ class EiDaybookEntry(models.Model):
     reverse_reason = fields.Char(readonly=True, copy=False)
     reversal_id = fields.Many2one('ei.daybook.entry', 'Reversed by', readonly=True, copy=False)
     reversal_of_id = fields.Many2one('ei.daybook.entry', 'Reverses', readonly=True, copy=False)
+    corrects_id = fields.Many2one('ei.daybook.entry', 'Corrects', readonly=True, copy=False, index=True,
+                                  help="This entry re-enters, with the right details, an approved entry that was reversed because it was wrong.")
     bank_line_id = fields.Many2one('ei.bank.import.line', 'Bank statement line', copy=False, tracking=True,
                                    help="The line of an imported bank statement that shows this money. Only then is the entry bank-confirmed.")
     bank_status = fields.Selection([('entered', 'Entered, no proof'), ('proof', 'Proof received, not bank-confirmed'),
@@ -143,10 +145,12 @@ class EiDaybookEntry(models.Model):
                 out.append(_("A balance brought forward has ONE code: it is a carried balance, not a movement with two sides."))
             if self.missing_code:
                 out.append(_("A balance brought forward needs a code from the code list."))
+            # a bank / the cash box, or a customer's balance carried from the old ledger (4 Dec 2026: the customer ledger starts from
+            # its brought-forward balance, e.g. 46,260,160 Dr). Dr = the customer owes it; Cr = the customer has paid in advance.
             for c in self._sides():
-                if c.source_sheet_key != 'BANK':
-                    out.append(_("A balance brought forward here is for the cash box or a bank (a BANK code); %(c)s is a %(s)s code.",
-                                 c=c.legacy_code, s=c.source_sheet_key))
+                if c.source_sheet_key not in ('BANK', 'CUSTOMER'):
+                    out.append(_("A balance brought forward here is for the cash box, a bank (a BANK code) or a customer (a CUSTOMER code); "
+                                 "%(c)s is a %(s)s code.", c=c.legacy_code, s=c.source_sheet_key))
         return out
 
     def _submit_problems(self):
@@ -221,6 +225,9 @@ class EiDaybookEntry(models.Model):
             if r.amount and not (r.duplicate_ok_reason or '').strip():
                 twin = self.search(live + [('kind', '=', r.kind), ('date', '=', r.date), ('amount', '=', r.amount),
                                            ('credit_code_id', '=', r.credit_code_id.id), ('debit_code_id', '=', r.debit_code_id.id)], limit=1)
+                # two payments of the same amount on the same day with DIFFERENT bank references are two payments
+                if twin and r.proof_ref and twin.proof_ref and twin.proof_ref.strip().lower() != r.proof_ref.strip().lower():
+                    twin = False
                 if twin and r.credit_code_id and r.debit_code_id:
                     raise UserError(_("%(n)s already has the same date, amount and codes. If both are real, write why under "
                                       "'Why this is not a duplicate'.", n=twin.name))

@@ -6,7 +6,10 @@
                 <header class="ei-db-head">
                     <div><h1 class="ei-db-title" t-out="this.title"/>
                         <p class="ei-db-sub">Type it as in the old screen. Enter moves to the next box. Amounts in PKR.</p></div>
-                    <button type="button" class="btn btn-secondary btn-sm" t-on-click="() => this.openList()">All entries (list)</button>
+                    <div class="ei-db-headbtns">
+                        <button type="button" class="btn btn-light btn-sm ei-db-back" t-on-click="() => this.back()"><span aria-hidden="true">←</span> Back</button>
+                        <button type="button" class="btn btn-secondary btn-sm" t-on-click="() => this.openList()">All entries (list)</button>
+                    </div>
                 </header>
                 <div class="ei-db-split">
                     <section class="ei-db-card ei-db-form" t-on-keydown="(ev) => this.onKey(ev)" aria-label="Entry">
@@ -53,6 +56,15 @@
                             </t>
                         </div>
                         <p class="ei-db-muted">A draft posts nothing. A different person approves it; then it is in the day book and the ledgers by code.</p>
+                        <p t-if="e.corrects" class="ei-db-warn">This draft corrects <b t-out="e.corrects"/> (reversed). Change what was wrong, then submit it.</p>
+                        <details class="ei-db-howfix">
+                            <summary>How to correct a mistake</summary>
+                            <ul>
+                                <li><b>Draft:</b> <i>Edit</i>, change the date, amount, code, narration, cheque or slip, and save.</li>
+                                <li><b>Waiting for approval:</b> <i>Take back</i>; it is a draft again. Correct it and submit it again.</li>
+                                <li><b>Approved:</b> <i>Correct…</i> and write what is wrong. The entry is reversed (an equal entry with the sides swapped; both ledgers show it) and a new draft with the same details opens. Correct it and submit it. Nothing is deleted.</li>
+                            </ul>
+                        </details>
                     </section>
                     <section class="ei-db-card ei-db-list" aria-label="Recent entries">
                         <h2 class="ei-db-h2">Recent <t t-out="this.isOnline ? 'online' : 'cash book'"/> entries</h2>
@@ -71,6 +83,8 @@
                                             <button type="button" class="ei-db-link" t-on-click="() => this.edit(r)" t-out="r.state === 'draft' ? 'Edit' : 'View'"/>
                                             <button t-if="r.state === 'draft' and r.mine" type="button" class="ei-db-link" t-on-click="() => this.submit(r)">Submit</button>
                                             <button t-if="r.state === 'draft'" type="button" class="ei-db-link is-danger" t-on-click="() => this.remove(r)">Delete</button>
+                                            <button t-if="r.state === 'submitted' and r.mine" type="button" class="ei-db-link ei-db-withdraw" t-on-click="() => this.withdraw(r)">Take back</button>
+                                            <button t-if="r.state === 'approved' and !r.is_reversal" type="button" class="ei-db-link ei-db-correct" t-on-click="() => this.correct(r)">Correct…</button>
                                             <button type="button" class="ei-db-link" t-on-click="() => this.openFull(r)">Full form</button>
                                         </td>
                                     </tr>
