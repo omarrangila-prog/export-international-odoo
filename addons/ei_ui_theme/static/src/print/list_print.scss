@@ -1,0 +1,5 @@
+// the list's PDF / Excel / Print buttons: words on a laptop, icons only on a narrow screen (their names stay for screen readers)
+.ei-listprint { margin-inline-start: 6px; flex-wrap: nowrap; }
+@media (max-width: 767.98px) {
+    .ei-listprint .ei-lp-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}

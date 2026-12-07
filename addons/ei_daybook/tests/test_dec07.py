@@ -207,3 +207,41 @@ class TestDec07(TransactionCase):
         rows = {r['line_id']: r for r in self.sheet('2026-12-10')['rows']}
         self.assertEqual((rows[own.id]['thick'], rows[own.id]['width']), ('1.98', '1219'), 'the coil\'s own size, not the item\'s')
         self.assertEqual(rows[own.id]['item'], 'SYN GP 2.00X1219 PRIME - DESC C', 'the edited description is the ITEM on the sheet')
+
+    # ------------------------------------------------------------------ 7 Dec (later): PDF, Excel and Print everywhere needed
+    def test_09_pdf_excel_and_print_on_lists_and_reports(self):
+        from odoo.exceptions import UserError
+        self.pay('2026-12-07', 15000000)
+        self.pay('2026-12-07', 777, submit=False)
+        P = self.env['ei.list.print'].with_user(self.maker)
+        payload = {'model': 'ei.daybook.entry', 'domain': [('date', '=', '2026-12-07')], 'fields': ['date', 'name', 'amount', 'state', 'credit_code_id'],
+                   'order': [{'name': 'amount', 'asc': False}], 'title': 'Cash book entries'}
+        d = P.report_values(P._clean(payload))
+        self.assertEqual([c['label'] for c in d['cols']][:3], ['Entry date', 'Entry no.', 'Amount'])
+        self.assertEqual((d['count'], d['rows'][0][0], d['rows'][0][2], d['totals'][2]), (2, '07/12/2026', '15,000,000.00', '15,000,777.00'))
+        self.assertEqual(P.pdf(payload)['report_name'], 'ei_ui_theme.report_ei_list')
+        html, _t = self.env['ir.actions.report']._render_qweb_html('ei_ui_theme.action_report_ei_list', None, data=P._clean(payload))
+        self.assertIn(b'15,000,000.00', html)
+        self.assertIn(b'Cash book entries', html)
+        self.assertTrue(P.direct(payload)['params']['url'].startswith('/report/html/ei_ui_theme.report_ei_list?options='))
+        act = P.excel(dict(payload, ids=[self.env['ei.daybook.entry'].search([('amount', '=', 777)]).id]))
+        att = self.env['ir.attachment'].browse(int(act['url'].split('/web/content/')[1].split('?')[0]))
+        text = ''.join(zipfile.ZipFile(io.BytesIO(att.raw.content)).read(n).decode() for n in zipfile.ZipFile(io.BytesIO(att.raw.content)).namelist() if n.startswith('xl/'))
+        self.assertIn('777', text, 'only the ticked row')
+        self.assertNotIn('15000000', text)
+        with self.assertRaises(UserError):
+            P.excel(dict(payload, model='res.users'))                       # only the Export International lists
+        # the day book, the order request and the customer ledger: Print opens the print window on the on-screen page; day book Excel
+        w = self.env['ei.daybook.print'].with_user(self.maker).create({'date_from': '2026-12-07', 'date_to': '2026-12-07', 'kind': 'cash', 'include_waiting': True})
+        self.assertEqual(w.action_direct()['params']['url'], '/report/html/ei_daybook.report_daybook/%s' % w.id)
+        act = w.action_excel()
+        att = self.env['ir.attachment'].browse(int(act['url'].split('/web/content/')[1].split('?')[0]))
+        z = zipfile.ZipFile(io.BytesIO(att.raw.content))
+        text = ''.join(z.read(n).decode() for n in z.namelist() if n.startswith('xl/'))
+        self.assertIn('Not approved yet', text)
+        self.assertIn('96.12', text)
+        for mode, kind in (('pdf', 'ir.actions.report'), ('excel', 'ir.actions.act_url'), ('print', 'ir.actions.client'), ('view', 'ir.actions.report')):
+            self.assertEqual(self.env['ei.daybook.print'].with_user(self.maker).ei_today('cash', mode)['type'], kind, mode)
+        self.seven('2026-12-07')
+        o = self.env['ei.order.request'].with_user(self.maker).create({'date': '2026-12-07'})
+        self.assertEqual(o.action_direct()['params']['url'], '/report/html/ei_daybook.report_order_request/%s' % o.id)

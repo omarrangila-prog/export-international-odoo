@@ -232,6 +232,13 @@ class EiOrderRequest(models.TransientModel):
             raise UserError(_("No approved DA coil on %s for this choice.", dmy(self.date)))
         return self.env.ref('ei_daybook.action_report_order_request_html').report_action(self)
 
+    def action_direct(self):
+        """Print: the sheets open in the browser's print window (7 Dec 2026)."""
+        self.ensure_one()
+        if not self.sheets():
+            raise UserError(_("No approved DA coil on %s for this choice.", dmy(self.date)))
+        return self.env['ei.list.print'].direct_report('ei_daybook.action_report_order_request_html', self.ids)
+
     def action_excel(self):
         self.ensure_one()
         sheets = self.sheets()
@@ -376,6 +383,11 @@ class EiCustomerLedger(models.TransientModel):
     def action_preview(self):
         self.ensure_one()
         return self.env.ref('ei_daybook.action_report_customer_ledger_html').report_action(self)
+
+    def action_direct(self):
+        """Print: the ledger opens in the browser's print window (7 Dec 2026)."""
+        self.ensure_one()
+        return self.env['ei.list.print'].direct_report('ei_daybook.action_report_customer_ledger_html', self.ids)
 
     def action_excel(self):
         self.ensure_one()

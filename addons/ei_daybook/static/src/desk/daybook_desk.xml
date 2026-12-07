@@ -8,8 +8,12 @@
                         <p class="ei-db-sub">Type it as in the old screen. Enter moves to the next box. Amounts in PKR.</p></div>
                     <div class="ei-db-headbtns">
                         <button type="button" class="btn btn-light btn-sm ei-db-back" t-on-click="() => this.back()"><span aria-hidden="true">←</span> Back</button>
-                        <button type="button" class="btn btn-primary btn-sm ei-db-today" t-on-click="() => this.today(false)">Today's <t t-out="this.isOnline ? 'online book' : 'cash book'"/></button>
-                        <button type="button" class="btn btn-secondary btn-sm ei-db-todayprint" t-on-click="() => this.today(true)">Print today</button>
+                        <button type="button" class="btn btn-primary btn-sm ei-db-today" t-on-click="() => this.today('view')">Today's <t t-out="this.isOnline ? 'online book' : 'cash book'"/></button>
+                        <span class="btn-group" role="group" aria-label="Today's book: PDF, Excel or print">
+                            <button type="button" class="btn btn-secondary btn-sm ei-db-todaypdf" title="Today's book as a PDF" t-on-click="() => this.today('pdf')">PDF</button>
+                            <button type="button" class="btn btn-secondary btn-sm ei-db-todayxlsx" title="Today's book as an Excel file" t-on-click="() => this.today('excel')">Excel</button>
+                            <button type="button" class="btn btn-secondary btn-sm ei-db-todayprint" title="Print today's book (opens the print window)" t-on-click="() => this.today('print')">Print</button>
+                        </span>
                         <button type="button" class="btn btn-secondary btn-sm" t-on-click="() => this.openList()">All entries (list)</button>
                     </div>
                 </header>

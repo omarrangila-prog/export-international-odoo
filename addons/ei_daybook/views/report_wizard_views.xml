@@ -16,6 +16,7 @@
                     <button name="action_preview" type="object" string="View on screen" class="btn-primary"/>
                     <button name="action_print" type="object" string="Print (PDF)" class="btn-secondary"/>
                     <button name="action_excel" type="object" string="Excel" class="btn-secondary"/>
+                    <button name="action_direct" type="object" string="Print directly" class="btn-secondary" title="Opens the print window"/>
                     <button special="cancel" string="Close" class="btn-link"/>
                 </footer>
             </form>
@@ -44,6 +45,7 @@
                     <button name="action_preview" type="object" string="View on screen" class="btn-primary"/>
                     <button name="action_print" type="object" string="Print (PDF)" class="btn-secondary"/>
                     <button name="action_excel" type="object" string="Excel" class="btn-secondary"/>
+                    <button name="action_direct" type="object" string="Print directly" class="btn-secondary" title="Opens the print window"/>
                     <button special="cancel" string="Close" class="btn-link"/>
                 </footer>
             </form>

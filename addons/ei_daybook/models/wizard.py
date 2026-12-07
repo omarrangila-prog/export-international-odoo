@@ -83,11 +83,41 @@ class EiDaybookPrint(models.TransientModel):
         self.ensure_one()
         return self.env.ref('ei_daybook.action_report_daybook_html').report_action(self)
 
+    def action_direct(self):
+        """Print: the day book opens in the browser's print window (7 Dec 2026)."""
+        self.ensure_one()
+        return self.env['ei.list.print'].direct_report('ei_daybook.action_report_daybook_html', self.ids)
+
+    def action_excel(self):
+        """The same day book as an Excel file: the approved entries, the codes' balances, and (apart) what is not approved yet."""
+        self.ensure_one()
+        from .reports import _xlsx
+        d = self.report_data()
+        dmy = lambda x: x.strftime('%d/%m/%Y') if x else ''
+        entry = lambda e: {'date': dmy(e.date), 'name': e.name, 'credit': '%s %s' % (e.credit_code_id.legacy_code or '', e.credit_code_id.original_name or ''),
+                           'debit': '%s %s' % (e.debit_code_id.legacy_code or '', e.debit_code_id.original_name or ''),
+                           'narr': ' / '.join(filter(None, [e.credit_narration, e.debit_narration if e.debit_narration != e.credit_narration else ''])),
+                           'chq': ' / '.join(filter(None, [e.chq_no, e.slip_no])),
+                           'cr': float(e.amount) if e.credit_code_id else None, 'dr': float(e.amount) if e.debit_code_id else None,
+                           'state': dict(e._fields['state'].selection).get(e.state)}
+        cols = [('DATE', 'date', None, 11), ('ENTRY', 'name', None, 15), ('CREDIT CODE / NAME', 'credit', None, 30), ('DEBIT CODE / NAME', 'debit', None, 30),
+                ('NARRATION', 'narr', None, 30), ('CHQ / SLIP', 'chq', None, 14), ('CR', 'cr', 2, 15), ('DR', 'dr', 2, 15), ('STATUS', 'state', None, 16)]
+        codes = [('CODE', 'code', None, 10), ('NAME', 'name', None, 32), ('OPENING', 'opening', 2, 16), ('', 'opening_dc', None, 4), ('DR', 'debit', 2, 16),
+                 ('CR', 'credit', 2, 16), ('CLOSING', 'closing', 2, 16), ('', 'closing_dc', None, 4)]
+        head = [d['title'], d['book'], _('Amounts in PKR. Totals count approved entries only.')]
+        sheets = [(_('Approved'), head + ([_('Balance brought forward: %s', d['opening_total'])] if d['opening'] else []), cols,
+                   [entry(e) for e in d['opening'] | d['moves']], [['', '', '', '', '', _('TOTAL'), d['credit_total'], d['debit_total'], '']]),
+                  (_('Code balances'), head, codes, d['codes'], [])]
+        if d['waiting']:
+            sheets.append((_('Not approved yet'), head + [_('Not in any total.')], cols, [entry(e) for e in d['waiting']], []))
+        return self.env['ei.report.download']._download(_xlsx(sheets), '%s.xlsx' % d['title'].replace('/', '-'))
+
     @api.model
-    def ei_today(self, kind, print_it=False):
-        """Today's cash book (or online feeding) in one click from the entry screen (client, 7 Dec 2026)."""
+    def ei_today(self, kind, mode='view'):
+        """Today's cash book (or online feeding) in one click from the entry screen (client, 7 Dec 2026): on screen, PDF, Excel or Print."""
         w = self.create({'kind': kind if kind in ('online', 'cash') else 'all', 'include_waiting': True})
-        return w.action_print() if print_it else w.action_view()
+        mode = {True: 'pdf', False: 'view'}.get(mode, mode)          # older screens sent True / False
+        return {'pdf': w.action_print, 'excel': w.action_excel, 'print': w.action_direct}.get(mode, w.action_view)()
 
     def action_print(self):
         self.ensure_one()

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Any Export International list, printed (7 Dec 2026): PDF, the browser's print window, or Excel (models/list_print.py). -->
+    <record id="paperformat_ei_list" model="report.paperformat">
+        <field name="name">Export International list (A4 landscape)</field>
+        <field name="format">A4</field>
+        <field name="orientation">Landscape</field>
+        <field name="margin_top">10</field><field name="margin_bottom">10</field><field name="margin_left">7</field><field name="margin_right">7</field>
+        <field name="header_line" eval="False"/><field name="header_spacing">0</field><field name="dpi">90</field>
+    </record>
+    <record id="action_report_ei_list" model="ir.actions.report">
+        <field name="name">List</field>
+        <field name="model">ei.list.print</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">ei_ui_theme.report_ei_list</field>
+        <field name="paperformat_id" ref="paperformat_ei_list"/>
+    </record>
+    <template id="report_ei_list">
+        <t t-call="web.html_container">
+            <t t-call="web.basic_layout">
+                <style>
+                    .ei-list-print { font-family: Arial, sans-serif; font-size: 10.5px; color: #111; }
+                    .ei-list-print h2 { font-size: 16px; margin: 0 0 2px; }
+                    .ei-list-print .sub { color: #555; margin-bottom: 8px; }
+                    .ei-list-print table { width: 100%; border-collapse: collapse; }
+                    .ei-list-print th, .ei-list-print td { border: 1px solid #999; padding: 3px 5px; vertical-align: top; }
+                    .ei-list-print th { background: #e8ecf3; text-align: left; }
+                    .ei-list-print td.n, .ei-list-print th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+                    .ei-list-print thead { display: table-header-group; }
+                    .ei-list-print tr { page-break-inside: avoid; }
+                    .ei-list-print tfoot td { font-weight: bold; }
+                </style>
+                <div class="page ei-list-print">
+                    <h2 t-out="d['title']"/>
+                    <div class="sub"><t t-out="d['company']"/> · <t t-out="d['count']"/> row(s) · printed <t t-out="d['printed']"/> by <t t-out="d['who']"/></div>
+                    <table>
+                        <thead><tr><th t-foreach="d['cols']" t-as="c" t-att-class="'n' if c['num'] else ''" t-out="c['label']"/></tr></thead>
+                        <tbody>
+                            <tr t-foreach="d['rows']" t-as="r">
+                                <t t-foreach="r" t-as="v"><td t-att-class="'n' if d['cols'][v_index]['num'] else ''" t-out="v"/></t>
+                            </tr>
+                        </tbody>
+                        <tfoot t-if="d['has_totals']"><tr><td t-foreach="d['totals']" t-as="t" class="n" t-out="t or ('Total' if t_first else '')"/></tr></tfoot>
+                    </table>
+                    <p t-if="not d['rows']">Nothing in this list.</p>
+                </div>
+            </t>
+        </t>
+    </template>
+</odoo>

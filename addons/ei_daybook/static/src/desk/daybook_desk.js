@@ -43,9 +43,9 @@ export class EiDaybookDesk extends Component {
     // cheque, slip and particular date are rarely used in the cash book: folded under "More details" (client, 7 Dec 2026)
     get moreShown() { return this.isOnline || this.state.more || !!(this.state.e.chq_no || this.state.e.slip_no || this.state.e.particular_date); }
     toggleMore() { this.state.more = !this.moreShown; if (this.state.more) { this.focus(".ei-db-chq"); } }
-    // the day's book on screen or printed, one click from here (client, 7 Dec 2026)
-    async today(printIt) {
-        try { const act = await this.orm.call("ei.daybook.print", "ei_today", [this.kind, !!printIt]); await this.action.doAction(act); }
+    // the day's book on screen, as PDF or Excel, or printed, one click from here (client, 7 Dec 2026)
+    async today(mode) {
+        try { const act = await this.orm.call("ei.daybook.print", "ei_today", [this.kind, mode || "view"]); await this.action.doAction(act); }
         catch (e) { this.state.error = (e && e.data && e.data.message) || "The day book could not be opened."; }
     }
 

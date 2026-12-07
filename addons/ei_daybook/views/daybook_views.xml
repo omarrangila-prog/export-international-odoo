@@ -275,8 +275,10 @@
                     <field name="include_waiting"/>
                 </group>
                 <footer>
-                    <button name="action_print" type="object" string="Print" class="btn-primary"/>
+                    <button name="action_print" type="object" string="Print (PDF)" class="btn-primary"/>
                     <button name="action_view" type="object" string="View on screen"/>
+                    <button name="action_excel" type="object" string="Excel"/>
+                    <button name="action_direct" type="object" string="Print directly" title="Opens the print window"/>
                     <button special="cancel" string="Close"/>
                 </footer>
             </form>
