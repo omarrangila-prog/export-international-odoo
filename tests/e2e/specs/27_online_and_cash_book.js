@@ -95,7 +95,7 @@ module.exports = {
 
     // Cash Book: a balance brought forward, apart
     m = s.mark();
-    await s.menu('Cash Book', 'Cash book entries'); await p.waitForSelector('.o_list_view, .o_view_nocontent', { timeout: 30000 });
+    await s.menu('Daily Entries', 'Cash book entries (list)'); await p.waitForSelector('.o_list_view, .o_view_nocontent', { timeout: 30000 });
     await p.locator('.o_list_button_add').first().click(); await p.waitForSelector('.o_form_view');
     await p.locator('.o_field_widget[name=kind] label', { hasText: 'Balance brought forward' }).click(); await p.waitForTimeout(500);
     await p.locator('.o_field_widget[name=amount] input').fill('14603760');
@@ -106,7 +106,7 @@ module.exports = {
     const ob = await one('ei.daybook.entry', [['kind', '=', 'opening'], ['amount', '=', 14603760]], ['state', 'name']);
     ctx.check(ob && ob.state === 'submitted', '7 the balance brought forward is submitted for approval like any entry', JSON.stringify(ob));
     // a cash entry whose debit code is not in the code list: kept as a draft, never submitted
-    await s.menu('Cash Book', 'Cash book entries'); await p.waitForSelector('.o_list_view', { timeout: 30000 });
+    await s.menu('Daily Entries', 'Cash book entries (list)'); await p.waitForSelector('.o_list_view', { timeout: 30000 });
     await p.locator('.o_list_button_add').first().click(); await p.waitForSelector('.o_form_view'); await p.waitForTimeout(500);
     await p.locator('.o_field_widget[name=kind] label', { hasText: 'Cash book' }).click(); await p.waitForTimeout(300);
     await p.locator('.o_field_widget[name=amount] input').fill('10000000');

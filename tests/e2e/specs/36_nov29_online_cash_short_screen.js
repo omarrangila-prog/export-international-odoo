@@ -29,9 +29,10 @@ module.exports = {
     const type = async (t) => { await p.keyboard.type(t, { delay: 15 }); await p.waitForTimeout(700); await p.keyboard.press('Enter'); await p.waitForTimeout(700); };
     // one entry typed like FoxPro: date, Enter, amount, Enter, credit code, Enter, credit narration, Enter, debit code, Enter, debit narration...
     const feed = async (e) => {
-      await p.locator('#ei-db-date').fill(e.date || '2026-11-26'); await p.locator('#ei-db-date').press('Enter'); await p.waitForTimeout(200);
+      await p.locator('#ei-db-date').fill(e.date || '26/11/2026'); await p.locator('#ei-db-date').press('Enter'); await p.waitForTimeout(200);
       await type(e.amount); await type(e.cr); await type(e.crn || ''); await type(e.dr); await type(e.drn || '');
-      await type(e.chq || ''); await type(e.slip || '');
+      // cheque and slip only when they are on screen (the cash book folds them under More details since 7 Dec 2026)
+      if (await p.locator('.ei-db-chq').count()) { await type(e.chq || ''); await type(e.slip || ''); }
     };
     const entry = (narr) => one('ei.daybook.entry', [['credit_narration', '=', narr]], ['id', 'name', 'state', 'kind', 'amount', 'credit_code_id', 'debit_code_id',
       'chq_no', 'slip_no', 'particular_date', 'debit_narration']);
@@ -43,7 +44,7 @@ module.exports = {
     // A. cash received from a customer: credit the customer, debit the safe
     await feed({ amount: '1000000', cr: C.cash, crn: `RECEIVED CASH ${stamp}`, dr: C.safe });
     const focus = await p.evaluate(() => document.activeElement && document.activeElement.className);
-    ctx.check(/ei-db-pdate|ei-db-save/.test(focus), 'EXI-008/091 Enter took every box in order, codes by typing them (the name appears)', focus);
+    ctx.check(/ei-db-savenext/.test(focus), 'EXI-008/091 D07-08/09 Enter took every box in order, codes by typing them (the name appears), and stopped on Save & Next Entry', focus);
     await ctx.shot(p, '36_EXI062_cash_book_short_form_typed');
     await p.locator('.ei-db-save').click(); await p.waitForTimeout(1500);
     let a = await entry(`RECEIVED CASH ${stamp}`);
@@ -62,6 +63,7 @@ module.exports = {
     ctx.check(b && b.amount === 1800 && /HOME EXPENSES/.test(b.debit_code_id[1]), 'EXI-063 a cash expense of 1,800 to the expense code, the safe on the other side', JSON.stringify(b));
     // C. payment to the parent company from the bank, with cheque and slip
     await p.getByRole('button', { name: 'New entry' }).click(); await p.waitForTimeout(300);
+    await p.locator('.ei-db-moretoggle').click(); await p.waitForTimeout(300);          // D07-10: cheque and slip are under More details
     await feed({ amount: '1500000', cr: C.bank, crn: `TO PARENT ${stamp}`, dr: C.parent, drn: 'PARENT EXP', chq: '0123456789', slip: '12345678' });
     await p.locator('.ei-db-save').click(); await p.waitForTimeout(1500);
     const c = await entry(`TO PARENT ${stamp}`);
@@ -74,7 +76,7 @@ module.exports = {
     // D. online: a customer's bank receipt with a particular date and a bank reference
     await p.goto(`${ctx.base}/odoo/action-ei_daybook.ei_daybook_desk_online`); await p.waitForSelector('.ei-db-form', { timeout: 30000 }); await p.waitForTimeout(800);
     await feed({ amount: '1000000', cr: C.cust, crn: `BANK RECEIPT ${stamp}`, dr: C.bank, drn: 'DEMO DEPOSITOR' });
-    await p.locator('.ei-db-pdate').fill('2026-10-10'); await p.locator('.ei-db-ref').fill(`SMS-${stamp}`);
+    await p.locator('.ei-db-pdate').fill('10/10/2026'); await p.locator('.ei-db-ref').fill(`SMS-${stamp}`);
     await p.locator('.ei-db-submit').click(); await p.waitForTimeout(2500);
     const d = await entry(`BANK RECEIPT ${stamp}`);
     ctx.check(d && d.kind === 'online' && d.state === 'submitted' && d.particular_date === '2026-10-10' && /DEMO BANK/.test(d.debit_code_id[1]),

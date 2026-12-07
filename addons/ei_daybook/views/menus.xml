@@ -12,14 +12,16 @@
 
     <menuitem id="menu_ei_top_cash" name="Cash Book" parent="ei_legacy_master.menu_ei_root" sequence="4"
               groups="ei_cashbook.group_ei_cash_clerk,ei_cashbook.group_ei_cash_approver,ei_legacy_master.group_ei_auditor,ei_management_dashboard.group_ei_management"/>
-    <menuitem id="menu_ei_cash_entries" name="Cash book entries" parent="menu_ei_top_cash" action="ei_daybook_cash_action" sequence="10"/>
-    <record id="ei_cashbook.menu_ei_cash_vouchers" model="ir.ui.menu">
-        <field name="name">Cash vouchers (expenses)</field><field name="parent_id" ref="menu_ei_top_cash"/><field name="sequence">20</field></record>
-    <record id="ei_cashbook.menu_ei_cash_counts" model="ir.ui.menu">
-        <field name="name">Count the cash</field><field name="parent_id" ref="menu_ei_top_cash"/><field name="sequence">30</field></record>
-    <menuitem id="menu_ei_cash_print" name="Print the day book" parent="menu_ei_top_cash" action="ei_daybook_print_action" sequence="40"/>
-
     <menuitem id="menu_ei_top_entries" name="Daily Entries" parent="ei_legacy_master.menu_ei_root" sequence="5"/>
+    <!-- 7 Dec 2026: the Cash Book top item opens the entry screen (due_views.xml); its other screens moved here, same actions -->
+    <menuitem id="menu_ei_cash_entries" name="Cash book entries (list)" parent="menu_ei_top_entries" action="ei_daybook_cash_action" sequence="7"
+              groups="ei_cashbook.group_ei_cash_clerk,ei_cashbook.group_ei_cash_approver,ei_legacy_master.group_ei_auditor,ei_management_dashboard.group_ei_management"/>
+    <record id="ei_cashbook.menu_ei_cash_vouchers" model="ir.ui.menu">
+        <field name="name">Cash vouchers (expenses)</field><field name="parent_id" ref="menu_ei_top_entries"/><field name="sequence">40</field></record>
+    <record id="ei_cashbook.menu_ei_cash_counts" model="ir.ui.menu">
+        <field name="name">Count the cash</field><field name="parent_id" ref="menu_ei_top_entries"/><field name="sequence">41</field></record>
+    <menuitem id="menu_ei_cash_print" name="Print the day book" parent="menu_ei_top_entries" action="ei_daybook_print_action" sequence="42"
+              groups="ei_cashbook.group_ei_cash_clerk,ei_cashbook.group_ei_cash_approver,ei_legacy_master.group_ei_auditor,ei_management_dashboard.group_ei_management"/>
     <menuitem id="menu_ei_entries_daybook" name="Online and cash entries" parent="menu_ei_top_entries" action="ei_daybook_all_action" sequence="5"
               groups="ei_bank_operations.group_ei_bank_officer,ei_bank_operations.group_ei_bank_approver,ei_cashbook.group_ei_cash_clerk,ei_cashbook.group_ei_cash_approver,ei_legacy_master.group_ei_auditor,ei_management_dashboard.group_ei_management"/>
     <record id="ei_da_feeding.menu_ei_feeding_history" model="ir.ui.menu">

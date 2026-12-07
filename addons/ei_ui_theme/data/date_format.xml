@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Every date on every screen and report as DD/MM/YYYY (client, 7 Dec 2026): 07/12/2026 is 7 December. Only how a date is
+         shown and read changes; dates are still kept in the database as dates. Set on every active language at each upgrade. -->
+    <function model="res.lang" name="ei_day_first_dates"/>
+</odoo>

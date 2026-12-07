@@ -2,6 +2,7 @@ import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { standardActionServiceProps } from "@web/webclient/actions/action_plugin";
 import { Component, onWillStart, proxy, useProps } from "@odoo/owl";
+import { EiDmyDate } from "@ei_ui_theme/common/dmy_date";
 
 // Online Feeding and Cash Book, the short way (client, 29 Nov 2026): the FoxPro form field for field. Enter moves to the next box;
 // a code is typed (or its name) and its name appears. Save keeps a draft; Save & Submit sends it to a different person.
@@ -13,6 +14,7 @@ const fmt = (v) => { const n = parseFloat(String(v === undefined || v === null ?
 
 export class EiDaybookDesk extends Component {
     static template = "ei_daybook.Desk";
+    static components = { EiDmyDate };
     props = useProps(standardActionServiceProps);
 
     setup() {
@@ -21,7 +23,7 @@ export class EiDaybookDesk extends Component {
         this.notification = useService("notification");
         const ctx = (this.props.action && this.props.action.context) || {};
         this.kind = ctx.ei_kind === "cash" ? "cash" : "online";
-        this.state = proxy({ e: blank(), list: null, look: { side: null, term: "", rows: [] }, error: "", busy: false });
+        this.state = proxy({ e: blank(), list: null, look: { side: null, term: "", rows: [] }, error: "", busy: false, more: false });
         this.seq = 0;
         onWillStart(async () => { await this.load(); this.focus("#ei-db-date"); });
     }
@@ -37,6 +39,15 @@ export class EiDaybookDesk extends Component {
     async load() { try { this.state.list = await this.call("desk_list", [this.kind]); } catch { this.state.list = { rows: [] }; } }
     focus(sel) { setTimeout(() => { const el = document.querySelector(sel); if (el) { el.focus(); if (el.select) { el.select(); } } }, 40); }
     set(k, ev) { this.state.e[k] = ev.target.value; }
+    setDate(k, iso) { this.state.e[k] = iso; }
+    // cheque, slip and particular date are rarely used in the cash book: folded under "More details" (client, 7 Dec 2026)
+    get moreShown() { return this.isOnline || this.state.more || !!(this.state.e.chq_no || this.state.e.slip_no || this.state.e.particular_date); }
+    toggleMore() { this.state.more = !this.moreShown; if (this.state.more) { this.focus(".ei-db-chq"); } }
+    // the day's book on screen or printed, one click from here (client, 7 Dec 2026)
+    async today(printIt) {
+        try { const act = await this.orm.call("ei.daybook.print", "ei_today", [this.kind, !!printIt]); await this.action.doAction(act); }
+        catch (e) { this.state.error = (e && e.data && e.data.message) || "The day book could not be opened."; }
+    }
 
     // Enter: the next box (FoxPro); on a code box it takes the exact code or the only match first
     async onKey(ev) {
@@ -45,11 +56,12 @@ export class EiDaybookDesk extends Component {
         if (!el || el.tagName === "BUTTON" || el.tagName === "TEXTAREA") { return; }
         ev.preventDefault();
         if (el.dataset.side) { await this.lookEnter(el.dataset.side, el.value); return; }
-        if (el.classList.contains("ei-db-last")) { const b = document.querySelector(".ei-db-save"); if (b) { b.focus(); } return; }
+        // the last box: Enter stops on "Save & Next Entry" (client, 7 Dec 2026); Enter there saves once and opens a fresh entry
+        if (el.classList.contains("ei-db-last")) { const b = document.querySelector(".ei-db-savenext"); if (b) { b.focus(); b.scrollIntoView({ block: "nearest" }); } return; }
         this.next(el);
     }
     next(from) {
-        const all = [...document.querySelectorAll(".ei-db-form input, .ei-db-form .ei-db-save")].filter((x) => x.offsetParent !== null && !x.disabled);
+        const all = [...document.querySelectorAll(".ei-db-form input, .ei-db-form .ei-db-savenext")].filter((x) => x.offsetParent !== null && !x.disabled && !x.classList.contains("ei-dmy-native"));
         const i = all.indexOf(from);
         if (i >= 0 && all[i + 1]) { all[i + 1].focus(); if (all[i + 1].select) { all[i + 1].select(); } }
     }
@@ -117,7 +129,7 @@ export class EiDaybookDesk extends Component {
             if (next || submit) { this.newEntry(x.date); } else { this.edit(x); }
         } catch { /* shown */ } finally { this.state.busy = false; }
     }
-    newEntry(day) { const e = blank(); if (day) { e.date = day; } this.state.e = e; this.state.look = { side: null, term: "", rows: [] }; this.focus("#ei-db-amount"); }
+    newEntry(day) { const e = blank(); if (day) { e.date = day; } this.state.e = e; this.state.more = false; this.state.look = { side: null, term: "", rows: [] }; this.focus("#ei-db-amount"); }
     edit(row) {
         this.state.e = { id: row.id, name: row.name, state: row.state, date: row.date, amount: String(row.amount), credit: row.credit,
             credit_narration: row.credit_narration, debit: row.debit, debit_narration: row.debit_narration, chq_no: row.chq_no, slip_no: row.slip_no,

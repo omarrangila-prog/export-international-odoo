@@ -45,6 +45,7 @@ export class EiHome extends Component {
     static components = { EiSearchBox };
     props = useProps(standardActionServiceProps);
 
+    dmy(v) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ""); return m ? `${m[3]}/${m[2]}/${m[1]}` : v; }   // DD/MM/YYYY (7 Dec 2026)
     setup() {
         this.orm = useService("orm");
         this.action = useService("action");

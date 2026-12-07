@@ -8,6 +8,8 @@
                         <p class="ei-db-sub">Type it as in the old screen. Enter moves to the next box. Amounts in PKR.</p></div>
                     <div class="ei-db-headbtns">
                         <button type="button" class="btn btn-light btn-sm ei-db-back" t-on-click="() => this.back()"><span aria-hidden="true">←</span> Back</button>
+                        <button type="button" class="btn btn-primary btn-sm ei-db-today" t-on-click="() => this.today(false)">Today's <t t-out="this.isOnline ? 'online book' : 'cash book'"/></button>
+                        <button type="button" class="btn btn-secondary btn-sm ei-db-todayprint" t-on-click="() => this.today(true)">Print today</button>
                         <button type="button" class="btn btn-secondary btn-sm" t-on-click="() => this.openList()">All entries (list)</button>
                     </div>
                 </header>
@@ -16,7 +18,7 @@
                         <t t-set="e" t-value="this.state.e"/>
                         <h2 class="ei-db-h2"><t t-if="e.id"><t t-out="e.name"/> <small class="ei-db-muted" t-out="e.state === 'draft' ? 'draft' : 'not a draft: read only'"/></t><t t-else="">New entry</t></h2>
                         <div class="ei-db-grid">
-                            <label class="ei-db-f"><span>Date</span><input id="ei-db-date" type="date" class="ei-db-in" t-att-value="e.date" t-att-disabled="!this.editable" t-on-input="(ev) => this.set('date', ev)"/></label>
+                            <label class="ei-db-f"><span>Date <small class="ei-db-muted">(DD/MM/YYYY)</small></span><EiDmyDate id="'ei-db-date'" inputClass="'ei-db-in'" value="e.date or ''" disabled="!this.editable" onChange="(v) => this.setDate('date', v)"/></label>
                             <label class="ei-db-f"><span>Amount (PKR)</span><input id="ei-db-amount" class="ei-db-in is-num" inputmode="decimal" t-att-value="e.amount" t-att-disabled="!this.editable" t-on-input="(ev) => this.set('amount', ev)"/>
                                 <em t-if="e.amount" class="ei-db-muted">= Rs. <t t-out="this.fmt(e.amount)"/></em></label>
                         </div>
@@ -35,25 +37,29 @@
                                     </t>
                                 </div>
                                 <label class="ei-db-f is-wide"><span t-out="side === 'credit' ? 'Credit narration' : 'Debit narration'"/>
-                                    <input t-att-id="side === 'credit' ? 'ei-db-crnarr' : 'ei-db-drnarr'" class="ei-db-in" t-att-value="e[side + '_narration']" t-att-disabled="!this.editable" t-on-input="(ev) => this.set(side + '_narration', ev)"/></label>
+                                    <input t-att-id="side === 'credit' ? 'ei-db-crnarr' : 'ei-db-drnarr'" t-att-class="'ei-db-in' + (side === 'debit' and !this.moreShown ? ' ei-db-last' : '')" t-att-value="e[side + '_narration']" t-att-disabled="!this.editable" t-on-input="(ev) => this.set(side + '_narration', ev)"/></label>
                             </div>
                         </t>
-                        <div class="ei-db-grid">
-                            <label class="ei-db-f"><span>CHQ #</span><input class="ei-db-in ei-db-chq" t-att-value="e.chq_no" t-att-disabled="!this.editable" t-on-input="(ev) => this.set('chq_no', ev)"/></label>
-                            <label class="ei-db-f"><span>SLIP #</span><input class="ei-db-in ei-db-slip" t-att-value="e.slip_no" t-att-disabled="!this.editable" t-on-input="(ev) => this.set('slip_no', ev)"/></label>
-                            <label class="ei-db-f"><span>Particular date <small class="ei-db-muted">(optional)</small></span><input type="date" t-att-class="'ei-db-in ei-db-pdate' + (this.isOnline ? '' : ' ei-db-last')" t-att-value="e.particular_date" t-att-disabled="!this.editable" t-on-input="(ev) => this.set('particular_date', ev)"/></label>
-                            <label t-if="this.isOnline" class="ei-db-f"><span>Bank SMS / ref. <small class="ei-db-muted">(optional)</small></span><input class="ei-db-in ei-db-ref ei-db-last" t-att-value="e.proof_ref" t-att-disabled="!this.editable" t-on-input="(ev) => this.set('proof_ref', ev)"/></label>
+                        <button t-if="!this.isOnline" type="button" class="ei-db-link ei-db-moretoggle" tabindex="-1" t-att-aria-expanded="this.moreShown ? 'true' : 'false'" t-on-click="() => this.toggleMore()">
+                            <t t-out="this.moreShown ? '▾' : '▸'"/> More details <small class="ei-db-muted">(cheque, slip, particular date: only when there is one)</small></button>
+                        <div t-if="this.moreShown" class="ei-db-more">
+                            <div class="ei-db-grid">
+                                <label class="ei-db-f"><span>CHQ #</span><input class="ei-db-in ei-db-chq" t-att-value="e.chq_no" t-att-disabled="!this.editable" t-on-input="(ev) => this.set('chq_no', ev)"/></label>
+                                <label class="ei-db-f"><span>SLIP #</span><input class="ei-db-in ei-db-slip" t-att-value="e.slip_no" t-att-disabled="!this.editable" t-on-input="(ev) => this.set('slip_no', ev)"/></label>
+                                <label class="ei-db-f"><span>Particular date <small class="ei-db-muted">(optional)</small></span><EiDmyDate inputClass="'ei-db-in ei-db-pdate' + (this.isOnline ? '' : ' ei-db-last')" value="e.particular_date or ''" disabled="!this.editable" onChange="(v) => this.setDate('particular_date', v)"/></label>
+                                <label t-if="this.isOnline" class="ei-db-f"><span>Bank SMS / ref. <small class="ei-db-muted">(optional)</small></span><input class="ei-db-in ei-db-ref ei-db-last" t-att-value="e.proof_ref" t-att-disabled="!this.editable" t-on-input="(ev) => this.set('proof_ref', ev)"/></label>
+                            </div>
                         </div>
                         <p t-if="e.missing_code" class="ei-db-warn">This entry has a code that is not in the code list (<t t-out="e.missing_code"/>): open the full form.</p>
                         <p t-if="this.state.error" class="ei-db-error" role="alert" t-out="this.state.error"/>
                         <div class="ei-db-actions">
-                            <button t-if="e.id" type="button" class="btn btn-light" t-on-click="() => this.newEntry()">New entry</button>
-                            <span class="ei-db-spacer"/>
                             <t t-if="this.editable">
-                                <button type="button" class="btn btn-secondary" t-att-disabled="this.state.busy" t-on-click="() => this.save(false, true)">Save &amp; Add Next</button>
-                                <button type="button" class="btn btn-secondary ei-db-save" t-att-disabled="this.state.busy" t-on-click="() => this.save(false)">Save</button>
-                                <button type="button" class="btn btn-primary ei-db-submit" t-att-disabled="this.state.busy" t-on-click="() => this.save(true)">Save &amp; Submit</button>
+                                <button type="button" class="btn btn-primary ei-db-savenext" t-att-disabled="this.state.busy" t-on-click="() => this.save(false, true)" title="Enter on the last box">Save &amp; Next Entry</button>
+                                <button type="button" class="btn btn-secondary ei-db-submit" t-att-disabled="this.state.busy" t-on-click="() => this.save(true)">Save &amp; Submit</button>
+                                <button type="button" class="btn btn-light ei-db-save" t-att-disabled="this.state.busy" t-on-click="() => this.save(false)">Save</button>
                             </t>
+                            <span class="ei-db-spacer"/>
+                            <button t-if="e.id" type="button" class="btn btn-light" t-on-click="() => this.newEntry()">New entry</button>
                         </div>
                         <p class="ei-db-muted">A draft posts nothing. A different person approves it; then it is in the day book and the ledgers by code.</p>
                         <p t-if="e.corrects" class="ei-db-warn">This draft corrects <b t-out="e.corrects"/> (reversed). Change what was wrong, then submit it.</p>

@@ -282,7 +282,10 @@ class EiDaybookEntry(models.Model):
         kind = self[:1].kind
         self.unlink()
         xml = 'ei_daybook.ei_daybook_online_action' if kind == 'online' else 'ei_daybook.ei_daybook_cash_action'
-        return self.env['ir.actions.act_window']._for_xml_id(xml)
+        act = self.env['ir.actions.act_window']._for_xml_id(xml)
+        # a fresh page, not on top of the deleted entry: going back can never reopen it ("records with IDs 6 cannot be found", 7 Dec 2026)
+        act['target'] = 'main'
+        return act
 
     def _sys(self, vals):
         return self.with_context(ei_system=True).write(vals)
@@ -370,6 +373,13 @@ class EiDaybookEntry(models.Model):
         return {'type': 'ir.actions.act_window', 'res_model': 'ei.reason.wizard', 'view_mode': 'form', 'target': 'new',
                 'views': [(False, 'form')], 'name': _("Reverse %s", self.name),
                 'context': {'default_res_model': self._name, 'default_method': 'action_reverse', 'active_ids': self.ids, 'active_id': self.id}}
+
+    def action_save_next(self):
+        """Save & Next Entry on the full form (client, 7 Dec 2026): the entry is already saved as a draft by the button; a new entry of
+        the same book and date opens. Nothing is submitted or approved."""
+        self.ensure_one()
+        return {'type': 'ir.actions.act_window', 'res_model': 'ei.daybook.entry', 'views': [(False, 'form')], 'target': 'current',
+                'context': {'default_kind': self.kind if self.kind != 'opening' else 'cash', 'default_date': fields.Date.to_string(self.date)}}
 
     def action_open_ledger(self):
         self.ensure_one()

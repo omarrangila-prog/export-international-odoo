@@ -10,7 +10,8 @@ in the ledger from its approval; it is "not due" until its due date.
 
 Open points that are the client's to confirm (shown on the reports, never guessed): what M/DAYS means (printed here as the days from
 the sale to the as-of date, which gives the 2 of the client's sample), whether ledger amounts are kept in whole rupees (the client's
-sample is; that is the default here), the meaning of the order request's PAYMENT and BALANCE columns and of its D-1 column.
+sample is; that is the default here), the meaning of the order request's D-1 column. PAYMENT (7 Dec 2026): approved day-book payments of the day to the sheet's purchase
+code, see EiOrderRequest._payments.
 """
 import io
 from collections import OrderedDict
@@ -19,6 +20,8 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
+
+from odoo.addons.ei_da_feeding.models.desk import item_dims
 
 LIVE_DA = ('approved', 'fulfilled', 'closed')
 LIVE_ENTRY = ('approved', 'reversed')        # a reversed entry happened; its reversal (approved) cancels it
@@ -102,13 +105,61 @@ class EiOrderRequest(models.TransientModel):
         return self.env['ei.da.line'].search(dom).sorted(lambda l: (l.da_id.parent_partner_id.name or '', l.da_id.purchase_in_id.name or '',
                                                                     l.da_id.name or '', l.id))
 
+    def _payments(self, groups):
+        """PAYMENT of each sheet (client, 7 Dec 2026): an APPROVED day-book entry dated on the sheet's date that DEBITS one of the
+        sheet's purchase codes (the coils' "purchase / sale code", e.g. 14.12) is a payment to that supplier; the approved reversal of
+        such a payment (it credits the code back) takes it out again. Each entry is listed once, never per coil. A payment is NOT put
+        on a sheet when the code is on coils of more than one supplier / purchasing company that day, or when the code is linked to
+        another mill or buyer: it is then listed as not allocated, with the reason, and the balance is not touched."""
+        env = self.sudo().env
+        cid = self.env.company.id
+        # every sheet of the day (not only the chosen one): a code shared by two sheets cannot be allocated by the report
+        owners = {}
+        for l in env['ei.da.line'].search([('da_id.date', '=', self.date), ('da_id.state', 'in', LIVE_DA), ('feeding_method', '!=', False),
+                                           ('trade_code_id', '!=', False)]):
+            owners.setdefault(l.trade_code_id.id, set()).add((l.da_id.parent_partner_id.id, l.da_id.purchase_in_id.id))
+        codes = set()
+        for lines in groups.values():
+            codes |= {l.trade_code_id.id for l in lines if l.trade_code_id}
+        legs = env['ei.daybook.leg'].search([('code_id', 'in', list(codes)), ('date', '=', self.date), ('is_opening', '=', False),
+                                             ('state', 'in', LIVE_ENTRY), ('company_id', '=', cid)], order='entry_id, side')
+        out, loose = {}, []
+        for g in legs:
+            e = g.entry_id
+            if g.side == 'debit' and not e.reversal_of_id:
+                amount, what = g.debit, _('Payment')
+            elif g.side == 'credit' and e.reversal_of_id and e.reversal_of_id.debit_code_id == g.code_id:
+                amount, what = -g.credit, _('Reversal of %s', e.reversal_of_id.name)
+            else:
+                continue          # money received from the code, or the reversal of something that was not a payment: not a payment
+            code = g.code_id
+            row = {'entry': e.name, 'entry_id': e.id, 'date': dmy(e.date), 'code': '%s %s' % (code.legacy_code or '', code.original_name or ''),
+                   'from': '%s %s' % (g.other_code_id.legacy_code or '', g.other_code_id.original_name or ''),
+                   'narration': g.narration or '', 'amount': float(amount), 'what': what, 'kind': e.kind}
+            sheets = owners.get(code.id, set())
+            mine = [k for k in sheets if k in {(s.id, p.id) for s, p in groups}]
+            if len(sheets) != 1 or not mine:
+                row['reason'] = _('code %s is on the coils of %s sheets of this day: say which supplier it was paid to',
+                                  code.legacy_code, len(sheets))
+                loose.append(row)
+                continue
+            sup_id, pin_id = mine[0]
+            if (code.mill_partner_id and code.mill_partner_id.id != sup_id) or (code.buyer_partner_id and code.buyer_partner_id.id != pin_id):
+                row['reason'] = _('code %s is linked to %s / %s, not to this sheet', code.legacy_code,
+                                  code.mill_partner_id.name or '-', code.buyer_partner_id.name or '-')
+                loose.append(row)
+                continue
+            out.setdefault((sup_id, pin_id), []).append(row)
+        return out, loose
+
     def sheets(self):
-        """One dict per supplier x purchasing company: header, rows (each coil its own row) and totals. Used by the PDF, the
-        spreadsheet and the tests (one source)."""
+        """One dict per supplier x purchasing company: header, rows (each coil its own row), the day's payments and totals. Used by the
+        PDF, the spreadsheet and the tests (one source)."""
         self.ensure_one()
         groups = OrderedDict()
         for l in self._lines():
             groups.setdefault((l.da_id.parent_partner_id, l.da_id.purchase_in_id), []).append(l)
+        paid, loose = self._payments(groups)
         out = []
         for (sup, pin), lines in groups.items():
             bal = Decimal(str(self.opening or 0))
@@ -120,24 +171,44 @@ class EiOrderRequest(models.TransientModel):
                 value = Decimal(str(l.purchase_amount or 0))
                 bal += value
                 inv = l.inv_number or l.trace_invoice or ''
+                thick, width = l.coil_thickness, l.coil_width
+                if not (thick and width):
+                    # older coils saved before the sizes were kept: read them from the item name (1.24MM X 1250MM), never guessed
+                    d = item_dims(l.material_desc or l.product_id.name or '') or ('', '')
+                    thick, width = thick or str(d[0]), width or str(d[1])
                 rows.append({
                     'order': l.da_id.name + ('' if not l.da_id.amendment_no else ' (am.%s)' % l.da_id.amendment_no),
                     'party': l.customer_code_id.original_name or l.customer_id.name or _('NOT SOLD YET'),
                     'cn': l.cn_text or (l.cn_amount and '%s' % l.cn_amount) or '',
                     'inv_date': dmy(l.inv_date), 'inv_no_date': ('%s %s' % (inv, dmy(l.inv_date))).strip(),
                     'mtl_final': l.coil_no or l.line_ref or '', 'item': l.material_desc or l.product_id.display_name or '',
-                    'thick': l.coil_thickness or '', 'width': l.coil_width or '', 'd1': l.d1 or '', 'grade': l.coil_grade or '',
+                    'thick': thick or '', 'width': width or '', 'd1': l.d1 or '', 'grade': l.coil_grade or '',
                     'rate': float(l.basic_rate or l.purchase_rate or 0), 'weight': float(l.mtl or 0),
                     'rate_wo_comm': float(l.purchase_rate or 0), 'rate_exact': float(l.purchase_rate_exact or l.purchase_rate or 0),
                     'value': float(value), 'payment': None, 'balance': float(bal), 'line_id': l.id,
                 })
+            total_value = Decimal(str(sum(Decimal(str(r['value'])) for r in rows)))
+            pays = paid.get((sup.id, pin.id), [])
+            for p in pays:
+                bal -= Decimal(str(p['amount']))
+                p['balance'] = float(bal)
+            total_paid = sum(Decimal(str(p['amount'])) for p in pays)
+            opening_given = bool(self.opening)
+            # paid more than the sheet and no balance brought forward: the payment may be for earlier purchases. The sheet says
+            # so and shows no balance, rather than a made-up negative one (client example: 15,000,000 paid, 6,918,985.05 bought)
+            unexplained = float(total_paid - total_value) if (not opening_given and total_paid > total_value) else 0.0
             out.append({
                 'purchaser': pin.name or _('Purchasing company not known'), 'supplier': sup.name or _('Supplier not known'),
                 'method': ', '.join(sorted(methods)) or _('direct rates'), 'date': dmy(self.date), 'rows': rows,
                 'total_weight': float(sum(Decimal(str(r['weight'])) for r in rows)),
-                'total_value': float(sum(Decimal(str(r['value'])) for r in rows)), 'opening': float(self.opening or 0),
-                'opening_given': bool(self.opening), 'closing': float(bal),
+                'total_value': float(total_value), 'opening': float(self.opening or 0),
+                'opening_given': opening_given, 'closing': float(bal), 'payments': pays, 'total_paid': float(total_paid),
+                'unexplained': unexplained, 'balance_known': not unexplained,
+                'codes': ', '.join(sorted({'%s %s' % (l.trade_code_id.legacy_code, l.trade_code_id.original_name or '')
+                                           for l in lines if l.trade_code_id})),
             })
+        if out:
+            out[0]['loose'] = loose
         return out
 
     def fmt(self, x, d=2):
@@ -166,10 +237,21 @@ class EiOrderRequest(models.TransientModel):
         sheets = self.sheets()
         if not sheets:
             raise UserError(_("No approved DA coil on %s for this choice.", dmy(self.date)))
-        data = _xlsx([('%s %s' % (s['purchaser'][:12], s['supplier'][:12]),
-                       [s['purchaser'], _('DATE %s', s['date']), '%s (%s)' % (s['supplier'], s['method']),
-                        _('Balance brought forward: %s', s['opening']) if s['opening_given'] else _('Balance brought forward: not given')],
-                       self.COLUMNS, s['rows'], [['TOTAL', '', '', '', '', '', '', '', '', '', '', '', s['total_weight'], '', s['total_value'], '', s['closing']]])
+        def pay_rows(s):
+            return [{'order': p['entry'], 'party': p['from'], 'inv_date': p['date'], 'item': '%s to %s %s' % (p['what'], p['code'], p['narration']),
+                     'payment': p['amount'], 'balance': p['balance'] if s['balance_known'] else None} for p in s['payments']]
+
+        def head(s):
+            h = [s['purchaser'], _('DATE %s', s['date']), '%s (%s)' % (s['supplier'], s['method']),
+                 _('Balance brought forward: %s', s['opening']) if s['opening_given'] else _('Balance brought forward: not given')]
+            if s['unexplained']:
+                h.append(_('BALANCE PENDING: %(p)s paid, coils %(v)s; enter the balance brought forward', p=s['total_paid'], v=s['total_value']))
+            for p in s.get('loose') or []:
+                h.append(_('Not put on any sheet: %(e)s %(a)s to %(c)s (%(r)s)', e=p['entry'], a=p['amount'], c=p['code'], r=p['reason']))
+            return h
+        data = _xlsx([('%s %s' % (s['purchaser'][:12], s['supplier'][:12]), head(s), self.COLUMNS, s['rows'] + pay_rows(s),
+                       [['TOTAL', '', '', '', '', '', '', '', '', '', '', '', s['total_weight'], '', s['total_value'],
+                         s['total_paid'] or '', s['closing'] if s['balance_known'] else 'PENDING']])
                       for s in sheets])
         return self.env['ei.report.download']._download(data, 'Order request %s.xlsx' % self.date)
 

@@ -45,7 +45,7 @@
                                             <tr t-foreach="c.rows" t-as="r" t-key="r_index">
                                                 <td t-out="r.name"/><td class="text-end" t-out="this.money(r.book)"/><td class="text-end" t-out="this.money(r.in_today)"/><td class="text-end" t-out="this.money(r.out_today)"/>
                                                 <td class="text-end" t-out="r.waiting"/><td class="text-end" t-out="this.money(r.bank)"/>
-                                                <td t-out="r.date"/><td class="text-end" t-out="this.money(r.unexplained)"/><td t-out="r.proof"/><td t-out="r.state"/>
+                                                <td t-out="this.dmy(r.date)"/><td class="text-end" t-out="this.money(r.unexplained)"/><td t-out="r.proof"/><td t-out="r.state"/>
                                             </tr>
                                         </tbody>
                                     </table>

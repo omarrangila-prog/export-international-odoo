@@ -65,7 +65,9 @@ class TestEasyInterface(TransactionCase):
             return
         self.assertEqual(names, ['Home', 'Online Feeding', 'New Feeding Entry', 'Cash Book', 'Daily Entries', 'Ledgers', 'Approvals', 'Reports', 'More'])
         parent_of = lambda xid: self.env.ref(xid).parent_id.name
-        self.assertEqual(parent_of('ei_cashbook.menu_ei_cash_vouchers'), 'Cash Book')
+        # 7 Dec 2026: Cash Book in the bar opens the entry screen itself (like Online Feeding); its other screens are under Daily Entries
+        self.assertEqual(parent_of('ei_cashbook.menu_ei_cash_vouchers'), 'Daily Entries')
+        self.assertEqual(self.env.ref('ei_daybook.menu_ei_top_cash').action, self.env.ref('ei_daybook.ei_daybook_desk_cash'))
         self.assertEqual(parent_of('ei_material_lifting.menu_ei_lifting'), 'Daily Entries')
         self.assertEqual(parent_of('ei_invoice_extensions.menu_ei_supplier_bills'), 'Daily Entries')
         self.assertEqual(parent_of('ei_contract_da.menu_ei_formula'), 'Setup')

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="ei_ui_theme.DmyDate">
+        <span class="ei-dmy">
+            <input type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" maxlength="10"
+                   t-att-id="this.props.id" t-att-class="(this.props.inputClass or '') + ' ei-dmy-in' + (this.state.error ? ' is-bad' : '')"
+                   t-att-value="this.shown" t-att-disabled="this.props.disabled" t-att-aria-label="this.props.label"
+                   t-att-aria-invalid="this.state.error ? 'true' : 'false'" t-att-title="this.state.error or 'DD/MM/YYYY: 7/12 is this year, 7/12/26 is 2026'"
+                   t-on-input="(ev) => this.onInput(ev)" t-on-change="() => this.commit()" t-on-blur="() => this.commit()" t-on-keydown="(ev) => this.onKey(ev)"/>
+            <button type="button" class="ei-dmy-cal" tabindex="-1" t-att-disabled="this.props.disabled" title="Choose on a calendar"
+                    aria-label="Choose on a calendar" t-on-click="(ev) => this.openPicker(ev)">&#128197;</button>
+            <input type="date" class="ei-dmy-native" tabindex="-1" aria-hidden="true" t-on-change="(ev) => this.onPicked(ev)"/>
+            <em t-if="this.state.error" class="ei-dmy-err" role="alert" t-out="this.state.error"/>
+        </span>
+    </t>
+</templates>

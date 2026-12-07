@@ -41,21 +41,21 @@ module.exports = {
 
     // ------------------------------------------------------------------ terms and the full-precision value
     await p.goto(`${ctx.base}/odoo/action-ei_da_feeding.action_ei_new_feeding`); await p.waitForSelector('#ei-fd-daname', { timeout: 30000 }); await p.waitForTimeout(600);
-    await p.locator('.ei-fd-newhead input[type=date]').first().fill('2026-12-01');
+    await p.locator('.ei-fd-newhead .ei-dmy-in').first().fill('01/12/2026'); await p.locator('.ei-fd-newhead .ei-dmy-in').first().press('Tab');
     await p.locator('#ei-fd-daname').click(); await typeEnter(DA);
     await p.waitForSelector('#ei-fd-item', { timeout: 20000 });
-    await p.locator('#ei-fd-item').click(); await typeEnter(`DEMO CR 2.00X1219 ${stamp}`);
+    await p.locator('#ei-fd-item').click(); await typeEnter(`DEMO CR 2.00X1219 ${stamp}`); await p.keyboard.press('Enter'); await p.waitForTimeout(1300);   // 2nd Enter adds the new item (D07-01)
     await p.locator('#ei-fd-qty').fill('1.274');
     await p.getByRole('radio', { name: /Commission based/ }).click(); await p.waitForTimeout(300);
     await p.locator('.ei-fd-editor .ei-fd-rate input').first().fill('173272.80');
     await pick('customer_code', 'D.01'); await pick('trade_code', C.t); await pick('pl_code', C.p);
-    await p.locator('.ei-fd-salesdate').fill('2026-12-01');
+    await p.locator('.ei-fd-salesdate').fill('01/12/2026'); await p.locator('.ei-fd-salesdate').press('Tab'); await p.waitForTimeout(200);
     const terms = (await p.locator('.ei-fd-term').allInnerTexts()).map((x) => x.trim());
     ctx.check(JSON.stringify(terms) === JSON.stringify(['5 days', '10 days', '20 days', '30 days', '40 days', '60 days']), 'EXI2-029..034 six term buttons: 5, 10, 20, 30, 40, 60 days', terms.join(', '));
     const term = async (t) => { await p.locator('.ei-fd-term', { hasText: new RegExp(`^${t} days$`) }).click(); await p.waitForTimeout(250);
       return [await p.locator('.ei-fd-duedate').inputValue(), await txt('.ei-fd-duelong')]; };
     const t30 = await term(30), t40 = await term(40), t60 = await term(60);
-    ctx.check(t30[0] === '2026-12-31' && t40[0] === '2027-01-10' && t60[0] === '2027-01-30', 'EXI2-032..034 30 / 40 / 60 days from the sales date 01/12/2026: 31/12/2026, 10/01/2027, 30/01/2027', `${t30[0]} ${t40[0]} ${t60[0]}`);
+    ctx.check(t30[0] === '31/12/2026' && t40[0] === '10/01/2027' && t60[0] === '30/01/2027', 'EXI2-032..034 30 / 40 / 60 days from the sales date 01/12/2026: 31/12/2026, 10/01/2027, 30/01/2027', `${t30[0]} ${t40[0]} ${t60[0]}`);
     ctx.check(/30 January 2027/.test(t60[1]) && /from .*01 December 2026/.test(t60[1]), 'EXI2-047 the chosen due date is written out in full (day, month, year)', t60[1]);
     const fs = await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.ei-fd-duedate')).fontSize));
     ctx.check(fs >= 15, 'EXI2-047 the due date box is readable (font 15 px or more)', String(fs));
@@ -140,7 +140,7 @@ module.exports = {
     const q = t.page;
     const type = async (x) => { await q.keyboard.type(x, { delay: 15 }); await q.waitForTimeout(700); await q.keyboard.press('Enter'); await q.waitForTimeout(700); };
     await q.goto(`${ctx.base}/odoo/action-ei_daybook.ei_daybook_desk_cash`); await q.waitForSelector('.ei-db-form', { timeout: 30000 }); await q.waitForTimeout(800);
-    await q.locator('#ei-db-date').fill('2026-12-01'); await q.locator('#ei-db-date').press('Enter'); await q.waitForTimeout(200);
+    await q.locator('#ei-db-date').fill('01/12/2026'); await q.locator('#ei-db-date').press('Enter'); await q.waitForTimeout(200);
     await type('45000'); await type(C.cust); await type(`CASH RECEIVED ${stamp}`); await type(C.safe); await type('');
     await q.locator('.ei-db-submit').click(); await q.waitForTimeout(2000);
     const ent = () => one('ei.daybook.entry', [['credit_narration', '=', `CASH RECEIVED ${stamp}`]], ['id', 'state', 'reversal_id', 'name']);

@@ -2,6 +2,7 @@ import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { standardActionServiceProps } from "@web/webclient/actions/action_plugin";
 import { Component, onMounted, onWillStart, onWillUnmount, proxy, useProps } from "@odoo/owl";
+import { EiDmyDate } from "@ei_ui_theme/common/dmy_date";
 
 // The DA feeding desk. Every number shown is worked out on the server (ei.feeding.desk); this file only collects what
 // the person types and lays the answer out. Practice never writes anything; real entry writes draft DA lines only.
@@ -52,11 +53,12 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const grams = (mtl) => { const n = toNum(mtl); return Number.isNaN(n) ? 0 : Math.round(n * 1000); };
 let bulkKey = 0;
 // fields that move on with Enter (FoxPro style); lookups, buttons and text areas keep their own Enter
-const NEXT_SEL = ["input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([readonly]):not([disabled])", "select:not([disabled])",
-    ".ei-fd-pick > button.ei-fd-btn", ".ei-fd-mpick:not([disabled])", ".ei-fd-savebtn"].join(", ");
+const NEXT_SEL = ["input:not([type=hidden]):not(.ei-dmy-native):not([type=file]):not([type=checkbox]):not([readonly]):not([disabled])", "select:not([disabled])",
+    ".ei-fd-pick > button.ei-fd-btn", ".ei-fd-mpick:not([disabled])", ".ei-fd-addnext"].join(", ");
 
 export class EiDaFeeding extends Component {
     static template = "ei_da_feeding.Desk";
+    static components = { EiDmyDate };
     props = useProps(standardActionServiceProps);
 
     setup() {
@@ -131,7 +133,7 @@ export class EiDaFeeding extends Component {
         if (el.classList.contains("ei-fd-bqty") && el.closest("tr") && !el.closest("tr").nextElementSibling) {   // last weight: stop on Save all
             const b = document.querySelector(".ei-fd-bsave"); if (b) { b.focus(); b.scrollIntoView({ block: "center" }); } return;
         }
-        if (el.classList.contains("ei-fd-lastrate")) { const b = document.querySelector(".ei-fd-savebtn"); if (b) { b.focus(); b.scrollIntoView({ block: "center" }); } return; }
+        if (el.classList.contains("ei-fd-lastrate")) { const b = document.querySelector(".ei-fd-addnext"); if (b) { b.focus(); b.scrollIntoView({ block: "center" }); } return; }
         this.focusNext(el);
     }
     focusNext(from) {
@@ -374,11 +376,25 @@ export class EiDaFeeding extends Component {
         const term = ev.target.value;
         clearTimeout(this.timers.item);
         const rows = term.trim() ? await this.orm.call(MODEL, "product_search", [term]) : this.state.itemLook.rows;
-        const hit = rows.find((r) => r.kind !== "new" && r.name.trim().toLowerCase() === term.trim().toLowerCase()) || rows.find((r) => r.kind !== "new" && !r.similar);
-        if (hit) { this.pickItem(hit); } else {
-            this.state.itemLook.rows = rows;
-            this.state.itemMsg = `“${term}” is not in the item list yet. Pick a similar one below, or press “+ Add new item” to add it.`;
-        }
+        // only the item with exactly this name is taken; a near match or "same size" item is never put in its place (client, 7 Dec 2026)
+        const hit = rows.find((r) => r.kind !== "new" && r.name.trim().toLowerCase() === term.trim().toLowerCase());
+        if (hit) { this.pickItem(hit); return; }
+        if (!this.state.itemLook) { return; }
+        this.state.itemLook.rows = rows;
+        if (!term.trim()) { this.state.itemMsg = "Type the item name."; return; }
+        // not in the list: Enter stops on "+ Add new item …" for exactly the typed name; a second Enter there adds it (no mouse)
+        this.state.itemMsg = `“${term.trim()}” is not in the item list. Press Enter again to add it as a new item, or ↓ to choose another.`;
+        this.focusSoon(".ei-fd-additem");
+    }
+    // an item added by mistake: deleted if no record uses it, archived (hidden) if one does; never taken from an old record
+    async removeItem(o) {
+        if (!window.confirm(`Remove the item “${o.name}” from the item list?\n\nIf a coil already uses it, it is only hidden; that coil keeps it.`)) { return; }
+        try {
+            const how = await this.call("product_remove", [o.id]);
+            if (this.state.itemLook) { this.state.itemLook.rows = this.state.itemLook.rows.filter((r) => r.id !== o.id); }
+            this.toast(how === "deleted" ? `${o.name} removed.` : `${o.name} is used on a coil, so it is hidden from the list (the coil keeps it).`);
+            this.focusSoon("#ei-fd-item");
+        } catch { /* shown */ }
     }
     changeItem() {
         const l = this.state.line;
@@ -476,6 +492,11 @@ export class EiDaFeeding extends Component {
         this.focusSoon("#ei-fd-item");
     }
     async pickItem(row) {
+        if (this.pickingItem) { return; }            // Enter pressed twice on "+ Add new item": one item, taken once (7 Dec 2026)
+        this.pickingItem = true;
+        try { await this.pickItemNow(row); } finally { this.pickingItem = false; }
+    }
+    async pickItemNow(row) {
         if (row.kind === "new") { row = { id: await this.call("product_take", [row.name]), name: row.name }; }
         try {
             const r = await this.call("ensure_line", [this.state.da.id, row.id]);
@@ -768,6 +789,13 @@ export class EiDaFeeding extends Component {
             l.method = pickOf(last.method); l.basic_rate = last.basic_rate ? String(last.basic_rate) : l.basic_rate;
             l.sales_date = last.sales_date || l.sales_date; l.pay_term_days = last.pay_term_days || 0; l.due_date = last.due_date || "";
             l.gst_code = last.gst_code; l.segment = last.segment;
+            // the next coil is nearly always the same item (client, 7 Dec 2026): item, its description, grade and size stay;
+            // coil number, weight, credit note and invoice start empty
+            if (last.product_id && (!l.contract_line_id || String(last.contract_line_id) === l.contract_line_id)) {
+                l.contract_line_id = last.contract_line_id ? String(last.contract_line_id) : l.contract_line_id;
+                l.product_id = last.product_id; l.product_name = last.product; l.material_desc = last.material_desc || "";
+                l.grade = last.grade || ""; l.thickness = last.thickness || ""; l.width = last.width || "";
+            }
         }
         const auto = d.auto_codes || {};
         for (const f of ["customer_code", "trade_code", "pl_code"]) { if (!l[f] && auto[f]) { l[f] = auto[f]; } }
@@ -779,7 +807,7 @@ export class EiDaFeeding extends Component {
     duplicateLine(row) {
         const l = blankLine();
         Object.assign(l, { contract_line_id: String(row.contract_line_id), product_id: row.product_id, product_name: row.product, grade: row.grade, method: pickOf(row.method),
-            material_desc: row.material_desc, sales_date: row.sales_date || localDay(), pay_term_days: row.pay_term_days || 0, due_date: row.due_date || "",
+            material_desc: row.material_desc, thickness: row.thickness || "", width: row.width || "", sales_date: row.sales_date || localDay(), pay_term_days: row.pay_term_days || 0, due_date: row.due_date || "",
             gst_code: row.gst_code, segment: row.segment,
             basic_rate: row.basic_rate ? String(row.basic_rate) : "", sale_offset: String(row.sale_offset || 0), sale_typed: row.sale_typed,
             sale_rate: row.sale_typed ? String(row.sale_rate || "") : "", purchase_rate: row.method === "direct_no_commission" ? String(row.purchase_rate || "") : "",

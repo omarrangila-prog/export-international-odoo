@@ -86,15 +86,31 @@
                                         <td class="r" t-out="w.fmt(r['rate_wo_comm'], 2)"/><td class="r" t-out="w.fmt(r['value'], 2)"/>
                                         <td class="c">-</td><td class="r" t-out="w.fmt(r['balance'], 2)"/>
                                     </tr>
-                                    <tr class="tot"><td colspan="12">TOTAL (<t t-out="len(s['rows'])"/> coil(s))</td>
+                                    <tr t-foreach="s['payments']" t-as="p" class="pay">
+                                        <td t-out="p['entry']"/><td t-out="p['from']"/><td/><td class="c" t-out="p['date']"/><td/><td/>
+                                        <td><t t-out="p['what']"/> to <t t-out="p['code']"/><t t-if="p['narration']"> - <t t-out="p['narration']"/></t></td>
+                                        <td/><td/><td/><td/><td/><td/><td/><td/>
+                                        <td class="r" t-out="w.fmt(p['amount'], 2)"/>
+                                        <td class="r"><t t-if="s['balance_known']" t-out="w.fmt(p['balance'], 2)"/></td>
+                                    </tr>
+                                    <tr class="tot"><td colspan="12">TOTAL (<t t-out="len(s['rows'])"/> coil(s)<t t-if="s['payments']">, <t t-out="len(s['payments'])"/> payment(s)</t>)</td>
                                         <td class="r" t-out="w.fmt(s['total_weight'], 3)"/><td/>
-                                        <td class="r" t-out="w.fmt(s['total_value'], 2)"/><td/>
-                                        <td class="r" t-out="w.fmt(s['closing'], 2)"/></tr>
+                                        <td class="r" t-out="w.fmt(s['total_value'], 2)"/>
+                                        <td class="r"><t t-if="s['payments']" t-out="w.fmt(s['total_paid'], 2)"/></td>
+                                        <td class="r"><t t-if="s['balance_known']" t-out="w.fmt(s['closing'], 2)"/><t t-else="">PENDING</t></td></tr>
                                 </tbody>
                             </table>
                             <p class="note">VALUE = purchase value of the coil (weight x the purchase rate before it is rounded to paisa, rounded once), not the sale.
                                 Approved DA coils of this date only. <t t-if="not s['opening_given']">Balance brought forward: not given, so BALANCE starts at 0.</t>
-                                PAYMENT is not filled: what it should show is waiting for your confirmation.</p>
+                                PAYMENT: approved day-book entries of this date that debit this sheet's purchase code (<t t-out="s['codes'] or '-'"/>), each listed once; drafts and entries waiting for approval are never counted.</p>
+                            <p t-if="s['unexplained']" class="note" style="border:1px solid #a33; padding:4px; color:#a33">
+                                BALANCE PENDING: <t t-out="w.fmt(s['total_paid'], 2)"/> was paid but this sheet's coils are <t t-out="w.fmt(s['total_value'], 2)"/>.
+                                The extra <t t-out="w.fmt(s['unexplained'], 2)"/> may be for earlier purchases. Enter the balance brought forward from the last sheet
+                                to see the balance; it is not shown as a negative figure.</p>
+                            <t t-if="s.get('loose')">
+                                <p class="note" style="border:1px solid #a33; padding:4px">Payments of this date NOT put on any sheet (say where they belong):
+                                    <t t-foreach="s['loose']" t-as="p"><br/><t t-out="p['entry']"/> - <t t-out="w.fmt(p['amount'], 2)"/> to <t t-out="p['code']"/>: <t t-out="p['reason']"/></t></p>
+                            </t>
                         </div>
                     </div>
                 </t>

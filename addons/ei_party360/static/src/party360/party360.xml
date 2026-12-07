@@ -131,7 +131,7 @@
                                 <ul class="ei-p360-card ei-p360-timeline">
                                     <li t-foreach="this.latest" t-as="e" t-key="e_index">
                                         <button class="ei-p360-event" t-on-click="() => this.openRecord(e.model, e.res_id)">
-                                            <span class="ei-p360-event-date" t-out="e.date"/>
+                                            <span class="ei-p360-event-date" t-out="this.dmy(e.date)"/>
                                             <span class="ei-p360-event-kind" t-out="this.kindLabel(e.kind)"/>
                                             <span class="ei-p360-event-title" t-out="e.title"/>
                                             <span class="ei-p360-event-detail" t-out="e.detail"/>
@@ -185,7 +185,7 @@
                         <ul class="ei-p360-card ei-p360-timeline">
                             <li t-foreach="this.events" t-as="e" t-key="e_index">
                                 <button class="ei-p360-event" t-on-click="() => this.openRecord(e.model, e.res_id)">
-                                    <span class="ei-p360-event-date" t-out="e.date"/>
+                                    <span class="ei-p360-event-date" t-out="this.dmy(e.date)"/>
                                     <span class="ei-p360-event-kind" t-out="this.kindLabel(e.kind)"/>
                                     <span class="ei-p360-event-title" t-out="e.title"/>
                                     <span class="ei-p360-event-detail" t-out="e.detail"/>

@@ -41,7 +41,7 @@ module.exports = {
 
     // 1. the DA and its first coil: Commission based (the mill's approved formula), 4.574 MTL, codes by themselves
     await newEntry(DA);
-    if (await p.locator('#ei-fd-item').count()) await typeEnter('DEMO HR');
+    if (await p.locator('#ei-fd-item').count()) await typeEnter('DEMO HR Coil 2mm');
     await p.locator('#ei-fd-coil').fill(`F1-${stamp}`); await p.locator('#ei-fd-qty').fill('4.574');
     const commission = p.getByRole('radio', { name: /Commission based/ });
     const formulaOk = !(await commission.isDisabled());

@@ -36,7 +36,7 @@ module.exports = {
 
     // T31 + T35 + T37: an item with its size, 5.600 MTL, Commission based, mill -1,000 with its working shown
     if (!(await p.locator('#ei-fd-item').count())) { await p.locator('.ei-fd-item .ei-fd-picked').getByRole('button', { name: /Change item/ }).click(); await p.waitForTimeout(400); }
-    await p.locator('#ei-fd-item').click(); await typeEnter(`DEMO GP 0.50X1219 ${stamp}`);
+    await p.locator('#ei-fd-item').click(); await typeEnter(`DEMO GP 0.50X1219 ${stamp}`); await p.keyboard.press('Enter'); await p.waitForTimeout(1300);   // 2nd Enter adds it (D07-01)
     ctx.check((await p.locator('#ei-fd-thick').inputValue()) === '0.50' && (await p.locator('#ei-fd-width').inputValue()) === '1219' && /0\.50X1219/.test(await txt('.ei-fd-item .ei-fd-picked')),
       'T31 the item is chosen (shown by name) and its thickness 0.50 / width 1219 fill themselves', await txt('.ei-fd-item'));
     await p.locator('#ei-fd-coil').fill(`ED-${stamp}`); await p.locator('#ei-fd-grade').fill('SEC'); await p.locator('#ei-fd-qty').fill('5.600'); await p.waitForTimeout(400);
@@ -106,7 +106,7 @@ module.exports = {
     // T41: "10000" in an item name is never a rate
     await p.getByRole('button', { name: 'Add Coil' }).click(); await p.waitForSelector('#ei-fd-coil');
     if (!(await p.locator('#ei-fd-item').count())) { await p.locator('.ei-fd-chgitem').click(); await p.waitForTimeout(300); }
-    await p.locator('#ei-fd-item').click(); await typeEnter(`DEMO GP 0.50X1219 10000 CSAH (P) ${stamp}`);
+    await p.locator('#ei-fd-item').click(); await typeEnter(`DEMO GP 0.50X1219 10000 CSAH (P) ${stamp}`); await p.keyboard.press('Enter'); await p.waitForTimeout(1300);
     await p.locator('#ei-fd-coil').fill(`ED2-${stamp}`); await p.locator('#ei-fd-qty').fill('5'); await p.getByRole('radio', { name: /Commission based/ }).click();
     await p.locator('.ei-fd-editor .ei-fd-rate input').fill('229500'); await p.locator('.ei-fd-offset-in').fill('-1000'); await p.waitForTimeout(1200); await save();
     const l2 = await line(`ED2-${stamp}`);

@@ -1,0 +1,6 @@
+.ei-dmy { position: relative; display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0;
+    .ei-dmy-in { flex: 1 1 8.5em; min-width: 8.5em; font-variant-numeric: tabular-nums; &.is-bad { border-color: #b42318 !important; } }
+    .ei-dmy-cal { flex: none; border: 1px solid var(--ei-line, #ccd); background: transparent; border-radius: 8px; padding: 4px 7px; cursor: pointer; line-height: 1; }
+    .ei-dmy-native { position: absolute; inset-inline-start: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+    .ei-dmy-err { flex-basis: 100%; color: #b42318; font-size: 12px; font-style: normal; }
+}

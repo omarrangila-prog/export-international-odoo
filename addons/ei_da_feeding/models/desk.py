@@ -3,6 +3,7 @@
 Every number on the screen comes from here, worked out again on the server from what was typed. Practice writes
 NOTHING to the database. Real entry writes only draft DA lines, through the DA's own rules and permissions."""
 import base64
+import logging
 import re
 from datetime import datetime
 
@@ -14,6 +15,8 @@ from odoo.exceptions import AccessError, UserError
 
 from . import feeding_engine as fe
 from .da import name_tokens
+
+_logger = logging.getLogger(__name__)
 
 LAB_FORMULA = 'ISL_ASML_DEALER_NET'
 # Practice inputs: the numbers written on the client's sample DA (training only) and the rates of Daily Working Tasks pp.3-5
@@ -510,6 +513,7 @@ class EiFeedingDesk(models.AbstractModel):
             raise UserError(_("The sale rate is typed instead of mill rate +/-. Write why in \"Why the sale rate is typed\" (it stays on the coil)."))
         if r['spread_per_mtl'] < 0 and not (vals.get('loss_reason') or '').strip():
             raise UserError(_("This coil is sold below cost (%s per MTL). Write why; an approver will check it.", r['spread_per_mtl']))
+        named = item_dims((vals.get('material_desc') or '').strip() or cl.product_id.name)
         write = {
             'contract_line_id': cl.id, 'coil_no': coil or False, 'coil_grade': (vals.get('grade') or '').strip() or False,
             'weight_kg': float(clean['weight_kg']), 'mtl': float(r['quantity']), 'feeding_method': clean['feeding_method'],
@@ -519,7 +523,9 @@ class EiFeedingDesk(models.AbstractModel):
             'cn_text': (vals.get('cn_text') or '').strip() if clean['feeding_method'] == 'purchase_with_cn' else False,
             'purchase_rate': float(r['purchase_rate']), 'sale_rate': float(r['sale_rate']),
             'purchase_rate_exact': float(r.get('purchase_rate_exact') or r['purchase_rate']),
-            'coil_thickness': (vals.get('thickness') or '').strip() or False, 'coil_width': (vals.get('width') or '').strip() or False,
+            # not typed: the size printed in the item's name (0.50X1219) is the coil's size, so the order request shows it (7 Dec 2026)
+            'coil_thickness': (vals.get('thickness') or '').strip() or (named and str(named[0])) or False,
+            'coil_width': (vals.get('width') or '').strip() or (named and str(named[1])) or False,
             'loss_reason': (vals.get('loss_reason') or '').strip() or False, 'rate_note': (vals.get('rate_note') or '').strip() or False,
             'size_note': ((vals.get('size_note') or '').strip() or False) if size else False,
             'customer_id': self._customer_of(vals).id or d.sold_out_id.id or False,
@@ -778,7 +784,7 @@ class EiFeedingDesk(models.AbstractModel):
     @api.model
     def product_take(self, name):
         """The typed item as a product in tons, without default taxes (sales tax follows the accountant's rules)."""
-        name = (name or '').strip()
+        name = ' '.join((name or '').split())       # the exact typed name; stray double spaces never make a second item
         if not name:
             raise UserError(_("Type the item name."))
         if not self.env['ei.da'].has_access('create'):
@@ -792,6 +798,31 @@ class EiFeedingDesk(models.AbstractModel):
                 vals['uom_id'] = uom.id
             p = Pr.create(vals)
         return p.id
+
+    @api.model
+    def product_remove(self, product_id):
+        """Remove an item typed by mistake (client, 7 Dec 2026). An item on no coil, contract or other record is deleted; an item that
+        is used anywhere is archived instead (hidden from the item list, every old record keeps it). Returns 'deleted' or 'archived'."""
+        if not self.env['ei.da'].has_access('create'):
+            raise AccessError(_("Your role cannot enter delivery advices."))
+        p = self.env['product.product'].sudo().browse(int(product_id)).exists()
+        if not p:
+            raise UserError(_("This item is no longer in the list."))
+        name = p.display_name
+        used = self.env['ei.da.line'].sudo().with_context(active_test=False).search_count([('product_id', '=', p.id)])
+        if not used:
+            try:
+                with self.env.cr.savepoint():
+                    tmpl = p.product_tmpl_id
+                    (tmpl if len(tmpl.product_variant_ids) == 1 else p).unlink()
+                _logger.info("Item %s (id %s) deleted by %s", name, product_id, self.env.user.login)
+                return 'deleted'
+            except Exception:  # noqa: BLE001 - used by another record (a database link): archived below instead
+                pass
+        p.product_tmpl_id.active = False if len(p.product_tmpl_id.product_variant_ids) == 1 else p.product_tmpl_id.active
+        p.active = False
+        _logger.info("Item %s (id %s) archived by %s (in use)", name, product_id, self.env.user.login)
+        return 'archived'
 
     @api.model
     def ensure_line(self, da_id, product_id):

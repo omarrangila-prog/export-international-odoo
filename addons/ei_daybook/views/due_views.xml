@@ -65,7 +65,11 @@
         <field name="name">Cash Book</field><field name="tag">ei_daybook_desk</field><field name="context">{'ei_kind': 'cash'}</field>
     </record>
     <record id="menu_ei_top_online" model="ir.ui.menu"><field name="action" ref="ei_daybook_desk_online"/></record>
-    <menuitem id="menu_ei_cash_desk" name="Cash Book (quick entry)" parent="menu_ei_top_cash" action="ei_daybook_desk_cash" sequence="5"/>
+    <!-- Cash Book in the top bar opens the quick entry screen at once, like Online Feeding (client, 7 Dec 2026: "make the cash book like
+         online feeding"). The other cash screens are under Daily Entries; nothing is removed. -->
+    <record id="menu_ei_top_cash" model="ir.ui.menu"><field name="action" ref="ei_daybook_desk_cash"/></record>
+    <menuitem id="menu_ei_cash_desk" name="Cash Book (quick entry)" parent="menu_ei_top_entries" action="ei_daybook_desk_cash" sequence="2"
+              groups="ei_cashbook.group_ei_cash_clerk,ei_cashbook.group_ei_cash_approver,ei_legacy_master.group_ei_auditor,ei_management_dashboard.group_ei_management"/>
     <menuitem id="menu_ei_online_list" name="Online entries (list)" parent="menu_ei_top_entries" action="ei_daybook_online_action" sequence="6"/>
     <menuitem id="menu_ei_ledger_due" name="Due Payments" parent="ei_da_feeding.menu_ei_ledgers" action="ei_due_payment_action" sequence="15"/>
 </odoo>

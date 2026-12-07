@@ -37,7 +37,7 @@ module.exports = {
     await p.goto(`${ctx.base}/odoo/action-ei_da_feeding.action_ei_new_feeding`); await p.waitForSelector('#ei-fd-daname', { timeout: 30000 }); await p.waitForTimeout(600);
     await ctx.shot(p, '35_EXI001_new_entry_date_and_da_no_only');
     const asked = await p.evaluate(() => ['#ei-fd-supplier', '#ei-fd-pin', '#ei-fd-sold'].filter((s) => { const e = document.querySelector(s); const dt = e && e.closest('details'); return e && e.offsetParent !== null && !(dt && !dt.open); }));
-    await p.locator('.ei-fd-newhead input[type=date]').first().fill('2026-11-26');
+    await p.locator('.ei-fd-newhead .ei-dmy-in').first().fill('26/11/2026'); await p.locator('.ei-fd-newhead .ei-dmy-in').first().press('Tab');
     await p.locator('#ei-fd-daname').click(); await typeEnter(DA);
     await p.waitForSelector('#ei-fd-item', { timeout: 20000 });
     const da0 = await one('ei.da', [['name', '=', DA]], ['id', 'parent_partner_id', 'contract_id', 'date']);
@@ -48,7 +48,7 @@ module.exports = {
     await ctx.shot(p, '35_EXI003_three_codes_only');
 
     // the item, then Edit details (EXI-014): the description, grade, size for this coil
-    await p.locator('#ei-fd-item').click(); await typeEnter(`DEMO LC 1.20X1219-2000 ${stamp}`);
+    await p.locator('#ei-fd-item').click(); await typeEnter(`DEMO LC 1.20X1219-2000 ${stamp}`); await p.keyboard.press('Enter'); await p.waitForTimeout(1300);   // 2nd Enter adds it (D07-01)
     await p.locator('.ei-fd-editdet').click(); await p.waitForSelector('#ei-fd-desc');
     await p.locator('#ei-fd-desc').fill(`DEMO LC 1.20X1219 PRIME ${stamp}`); await p.locator('#ei-fd-grade').fill('PRIME');
     await p.locator('.ei-fd-d1').fill('5000'); await p.locator('.ei-fd-d2').fill('CN200');
@@ -64,13 +64,15 @@ module.exports = {
     const pp = await txt('.ei-fd-ppinfo');
     ctx.check(before && !(await comm.isDisabled()) && new RegExp(`Bought from DEMO ${W} STEEL MILLS LIMITED by`).test(pp),
       'EXI-028 Commission based stays available after the codes; the purchase code says the mill and the buyer', pp);
-    // sales date, 10 days, then a typed due date; segment and GST code
-    await p.locator('.ei-fd-salesdate').fill('2026-11-26'); await p.locator('.ei-fd-term', { hasText: '10 days' }).click(); await p.waitForTimeout(200);
+    // sales date (DD/MM/YYYY since 7 Dec 2026), 10 days, then a typed due date; segment. GST code is no longer asked (D07-02)
+    ctx.check(await p.locator('.ei-fd-gst').count() === 0, 'D07-02 no GST code box on the coil (the value on older coils is kept, not shown)');
+    await p.locator('.ei-fd-salesdate').fill('26/11/2026'); await p.locator('.ei-fd-salesdate').press('Tab'); await p.waitForTimeout(200);
+    await p.locator('.ei-fd-term', { hasText: '10 days' }).click(); await p.waitForTimeout(200);
     const tenDays = await p.locator('.ei-fd-duedate').inputValue();
-    await p.locator('.ei-fd-duedate').fill('2026-12-15'); await p.locator('.ei-fd-gst').fill('0.00'); await p.locator('.ei-fd-segment').fill('A');
+    await p.locator('.ei-fd-duedate').fill('15/12/2026'); await p.locator('.ei-fd-segment').fill('A');
     await p.waitForTimeout(1500);
     const hint = await txt('.ei-fd-adjhint');
-    ctx.check(tenDays === '2026-12-06' && /Mill 248,047\.80 − 2,000\.00 = sale 246,047\.80/.test(hint),
+    ctx.check(tenDays === '06/12/2026' && /Mill 248,047\.80 − 2,000\.00 = sale 246,047\.80/.test(hint),
       'EXI-042 / 037 due in 10 days = 06/12/2026 (a typed date replaces it); LESS/ON −2,000 on mill 248,047.80 = sale 246,047.80', `${tenDays} ${hint}`);
     await ctx.shot(p, '35_EXI028_042_commission_codes_due_date');
     // EXI-015 / 011: saved without a coil number; the mill, buyer and customer come from the codes
@@ -81,9 +83,9 @@ module.exports = {
     const da1 = await one('ei.da', [['name', '=', DA]], ['parent_partner_id', 'purchase_in_id', 'sold_out_id']);
     const l1 = lines[0] || {};
     ctx.check(lines.length === 1 && !l1.coil_no && l1.mtl === 5.67 && l1.material_desc === `DEMO LC 1.20X1219 PRIME ${stamp}` && l1.coil_grade === 'PRIME'
-      && l1.d1 === '5000' && l1.d2 === 'CN200' && l1.gst_code === '0.00' && l1.sales_date === '2026-11-26' && l1.due_date === '2026-12-15' && l1.segment === 'A'
+      && l1.d1 === '5000' && l1.d2 === 'CN200' && !l1.gst_code && l1.sales_date === '2026-11-26' && l1.due_date === '2026-12-15' && l1.segment === 'A'
       && l1.sale_offset === -2000 && l1.sale_rate === 246047.8 && l1.purchase_rate === 245275.8,
-      'EXI-015 / 011 / 014 saved with no coil number, every FoxPro field kept (description, grade, D-1, D-2, GST code, sales and due date, segment, LESS/ON)', JSON.stringify(l1));
+      'EXI-015 / 011 / 014 saved with no coil number, every FoxPro field kept (description, grade, D-1, D-2, sales and due date, segment, LESS/ON; no GST code since 7 Dec)', JSON.stringify(l1));
     ctx.check(da1.parent_partner_id && da1.parent_partner_id[0] === mill && da1.purchase_in_id && /Rehman/.test((da1.sold_out_id || [])[1] || ''),
       'EXI-027 the DA now knows its mill and buyer from the purchase code, and its customer from the sales code (nothing guessed)', JSON.stringify(da1));
 
@@ -104,7 +106,7 @@ module.exports = {
     await p.locator('.ei-fd-table tbody tr').first().getByRole('button', { name: 'Edit' }).click(); await p.waitForSelector('#ei-fd-qty'); await p.waitForTimeout(800);
     const back = { desc: await p.locator('#ei-fd-desc').inputValue().catch(() => ''), due: await p.locator('.ei-fd-duedate').inputValue(), seg: await p.locator('.ei-fd-segment').inputValue(),
       off: await p.locator('.ei-fd-offset-in').inputValue() };
-    ctx.check(back.desc === `DEMO LC 1.20X1219 PRIME ${stamp}` && back.due === '2026-12-15' && back.seg === 'A' && back.off === '-2000',
+    ctx.check(back.desc === `DEMO LC 1.20X1219 PRIME ${stamp}` && back.due === '15/12/2026' && back.seg === 'A' && back.off === '-2000',
       'EXI-011 / 016 reopened: description, due date, segment and LESS/ON are as saved', JSON.stringify(back));
     await p.locator('.ei-fd-editor').getByRole('button', { name: 'Close', exact: true }).click(); await p.waitForTimeout(400);
     await s.clean('EXI-001..021 the feeding screens are clean (no console, page or server errors)', m0);

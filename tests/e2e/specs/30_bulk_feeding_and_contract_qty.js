@@ -35,7 +35,7 @@ module.exports = {
     };
     // the first coil by keyboard: item, coil, weight (MTL), sales code, direct 229,500 / 230,500, Save Entry
     const firstCoil = async (coil, mtl) => {
-      if (await p.locator('#ei-fd-item').count()) await typeEnter('DEMO HR');          // an account with one item takes it by itself
+      if (await p.locator('#ei-fd-item').count()) await typeEnter('DEMO HR Coil 2mm');          // an account with one item takes it by itself
       await p.locator('#ei-fd-coil').click(); await typeEnter(coil);
       await p.keyboard.press('Enter'); await p.keyboard.press('Enter'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
       await p.keyboard.type(mtl, { delay: 30 }); await p.keyboard.press('Enter'); await p.waitForTimeout(400);

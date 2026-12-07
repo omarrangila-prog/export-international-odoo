@@ -34,3 +34,7 @@
 
 .ei-db-headbtns { display: flex; gap: 8px; flex-wrap: wrap; }
 .ei-db-howfix { margin-top: 10px; font-size: 13.5px; summary { cursor: pointer; font-weight: 600; color: var(--ei-primary); } ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; } }
+
+/* 7 Dec 2026: More details of the cash book, and the day's book buttons */
+.ei-db-moretoggle { display: inline-flex; gap: 6px; align-items: baseline; margin: 2px 0 8px; }
+.ei-db-actions .ei-db-savenext { min-width: 11em; }

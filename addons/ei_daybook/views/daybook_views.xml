@@ -5,9 +5,11 @@
         <field name="name">ei.daybook.entry.form</field>
         <field name="model">ei.daybook.entry</field>
         <field name="arch" type="xml">
-            <form string="Online / cash book entry">
+            <form string="Online / cash book entry" class="ei-db-entryform">
                 <header>
-                    <button name="action_submit" type="object" string="Save &amp; Submit" class="btn-primary" invisible="state != 'draft'"
+                    <button name="action_save_next" type="object" string="Save &amp; Next Entry" class="btn-primary ei-db-formnext" invisible="state != 'draft'"
+                            help="Saves this entry as a draft and opens a new one with the same date (Enter on the last box)"/>
+                    <button name="action_submit" type="object" string="Save &amp; Submit" class="btn-secondary" invisible="state != 'draft'"
                             data-hotkey="s"/>
                     <button name="action_withdraw" type="object" string="Withdraw" invisible="state != 'submitted'"
                             confirm="Take this entry back from the checker to correct it?"/>
@@ -43,8 +45,8 @@
                             <group>
                                 <field name="proof_ref" readonly="state != 'draft'" invisible="kind != 'online'" string="Bank SMS / ref."
                                        placeholder="From the bank's SMS (stops the same payment twice)"/>
-                                <field name="chq_no" readonly="state != 'draft'" invisible="kind == 'opening'" string="CHQ #"/>
-                                <field name="slip_no" readonly="state != 'draft'" invisible="kind == 'opening'" string="SLIP #"/>
+                                <field name="chq_no" readonly="state != 'draft'" invisible="kind != 'online'" string="CHQ #"/>
+                                <field name="slip_no" readonly="state != 'draft'" invisible="kind != 'online'" string="SLIP #"/>
                             </group>
                         </group>
                         <group class="ei-easy-sides">
@@ -70,6 +72,9 @@
                             <group>
                                 <group string="The entry">
                                     <field name="kind" widget="radio" options="{'horizontal': true}" readonly="state != 'draft'"/>
+                                    <!-- cash book: cheque and slip are rare, so they are here and not in the short entry (client, 7 Dec 2026) -->
+                                    <field name="chq_no" readonly="state != 'draft'" invisible="kind != 'cash'" string="CHQ #"/>
+                                    <field name="slip_no" readonly="state != 'draft'" invisible="kind != 'cash'" string="SLIP #"/>
                                     <field name="particular_date" readonly="state != 'draft'"/>
                                     <field name="debit_narration" readonly="state != 'draft'" invisible="kind == 'opening'" string="Debit note"/>
                                     <field name="credit_sheet" string="FROM code list"/>
@@ -271,6 +276,7 @@
                 </group>
                 <footer>
                     <button name="action_print" type="object" string="Print" class="btn-primary"/>
+                    <button name="action_view" type="object" string="View on screen"/>
                     <button special="cancel" string="Close"/>
                 </footer>
             </form>

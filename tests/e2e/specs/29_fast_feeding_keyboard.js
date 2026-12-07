@@ -37,7 +37,7 @@ module.exports = {
     await typeEnter('Rehman');
     await p.waitForSelector('#ei-fd-item', { timeout: 20000 }); await p.waitForTimeout(600);
     ctx.check(await focused() === 'ei-fd-item' && !!(await one('ei.da', [['name', '=', da]], ['id'])), 'T03 Enter after Sold To opens the coil on the same screen, cursor in Item (the draft is kept behind the scenes)', await focused());
-    await typeEnter('DEMO HR');
+    await typeEnter('DEMO HR Coil 2mm');                 // the exact name: Enter never takes a near match (D07-01)
     ctx.check(await focused() === 'ei-fd-coil', 'T03 Enter takes the item and moves to Coil No', await focused());
     await typeEnter('KEY-1');                       // -> grade
     await p.keyboard.press('Enter'); await p.keyboard.press('Enter'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);   // grade, thickness, width
@@ -56,7 +56,7 @@ module.exports = {
     const codeTxt = await p.locator('.ei-fd-picks').innerText().catch(() => '');
     ctx.check(/D\.01/.test(await p.locator('.ei-fd-pick[data-f="customer_code"]').innerText()), 'T18 the sales code D.01 with its name (filled by itself from the customer\'s verified link, or typed exactly)', codeTxt.replace(/\s+/g, ' ') + ' | focus ' + await focused());
     await p.locator('.ei-fd-segment').click(); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
-    ctx.check(/ei-fd-savebtn/.test(await focused()), 'T06 Enter in the last box (Segment) stops on Save Entry; nothing is saved by accident', await focused());
+    ctx.check(/ei-fd-addnext/.test(await focused()), 'T06 D07-15 Enter in the last box (Segment) stops on Save & Add Next Coil; nothing is saved by accident', await focused());
     ctx.check(await count('ei.da.line', [['da_id.name', '=', da]]) === 0, 'T06 no coil saved before the person presses Save');
     await p.keyboard.press('Enter'); await p.waitForTimeout(2000);
     let l1 = await one('ei.da.line', [['da_id.name', '=', da], ['coil_no', '=', 'KEY-1']], ['weight_kg', 'mtl', 'purchase_rate', 'sale_rate', 'gross_spread']);

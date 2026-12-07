@@ -66,7 +66,7 @@ module.exports = {
     const prodsBefore = await count('product.product', []);
     if (!(await p.locator('#ei-fd-item').count())) { await p.locator('.ei-fd-item .ei-fd-picked').getByRole('button', { name: 'Change' }).click(); await p.waitForTimeout(500); }
     await p.locator('#ei-fd-item').click(); await typeEnter(`DEMO GP 1.50X1219 (P${stamp})`);
-    ctx.check(/is not in the item list yet/.test(await txt('.ei-fd-item .ei-fd-ferr')) && !(await p.locator('.ei-fd-editor .ei-fd-error').count()) && await count('product.product', []) === prodsBefore,
+    ctx.check(/is not in the item list/.test(await txt('.ei-fd-item .ei-fd-ferr')) && !(await p.locator('.ei-fd-editor .ei-fd-error').count()) && await count('product.product', []) === prodsBefore,
       'R14 an unknown item typed + Enter: a message beside the Item box, no new item made, no red error at the bottom', await txt('.ei-fd-item .ei-fd-ferr'));
     await p.fill('#ei-fd-qty', '5.724');
     await p.getByRole('button', { name: 'Save Entry' }).click(); await p.waitForTimeout(900);
@@ -74,7 +74,7 @@ module.exports = {
     ctx.check(/Item: .* is typed but not chosen/.test(miss) && !/Coil No/.test(miss) && /Method/.test(miss) && await focused() === 'ei-fd-item' && !/contract line/i.test(miss),
       'R17 Save lists exactly what is missing (item, method; Coil No is optional since 29 Nov) beside Save, jumps to the first one, and never says "contract line"', miss + ' | focus ' + await focused());
     await ctx.shot(p, '31_R17_missing_list');
-    await p.locator('#ei-fd-item').fill(''); await p.locator('#ei-fd-item').click(); await typeEnter('DEMO HR');
+    await p.locator('#ei-fd-item').fill(''); await p.locator('#ei-fd-item').click(); await typeEnter('DEMO HR Coil 2mm');
     ctx.check(/DEMO HR/.test(await txt('.ei-fd-item .ei-fd-picked')) && !(await p.locator('.ei-fd-item .ei-fd-ferr').count()) && await count('product.product', []) === prodsBefore,
       'R15/R16 an existing item chosen with Enter: linked, the old message is gone, no duplicate item', await txt('.ei-fd-item'));
 

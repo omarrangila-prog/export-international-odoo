@@ -348,7 +348,7 @@
                                     <tbody>
                                         <tr t-foreach="d.recent.rows" t-as="r" t-key="r.res_id">
                                             <th scope="row"><button class="ei-link ei-rlink" t-on-click="() => this.onRecent(r)" t-out="r.name"/></th>
-                                            <td class="ei-num" t-out="r.date"/>
+                                            <td class="ei-num" t-out="this.dmy(r.date)"/>
                                             <td t-out="r.party"/>
                                             <td class="ei-num" t-out="r.detail"/>
                                             <td class="ei-r ei-num" t-out="r.amount"/>
