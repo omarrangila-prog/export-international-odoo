@@ -7,12 +7,14 @@ The operator types one DA on one screen. Behind it the system keeps a "feeding a
 ei.contract of type 'feeding', opened by the system, clearly labelled as NOT a signed contract. It only gives the DA its
 place in the existing chain (orders, lifting, invoices, reports); it carries no agreed quantity and no agreed rate."""
 import json
+
+import psycopg2
 from decimal import Decimal
 
 from . import feeding_engine as fe
 
 from odoo import api, fields, models, _
-from odoo.exceptions import UserError
+from odoo.exceptions import ConcurrencyError, UserError
 
 NO_CAP = 1e12
 
@@ -43,10 +45,15 @@ class EiContract(models.Model):
         acc = self.sudo().search(dom, limit=1)
         if not acc:
             pkr = self.env.ref('base.PKR')
-            acc = self.sudo().with_context(ei_system=True).create({
-                'parent_partner_id': supplier.id, 'purchase_in_id': purchase_in.id, 'contract_type': 'feeding', 'company_id': company.id,
-                'currency_id': pkr.id, 'contract_ref': 'FEEDING/%s/%s' % (supplier.id, purchase_in.id),
-                'notes': _("Opened by the system from the feeding screen. Not a signed contract: it has no agreed quantity or rate.")})
+            try:
+                with self.env.cr.savepoint():
+                    acc = self.sudo().with_context(ei_system=True).create({
+                        'parent_partner_id': supplier.id, 'purchase_in_id': purchase_in.id, 'contract_type': 'feeding', 'company_id': company.id,
+                        'currency_id': pkr.id, 'contract_ref': 'FEEDING/%s/%s' % (supplier.id, purchase_in.id),
+                        'notes': _("Opened by the system from the feeding screen. Not a signed contract: it has no agreed quantity or rate.")})
+            except psycopg2.IntegrityError as e:
+                # two requests of the same screen opened it at the same moment (8 Dec 2026): the request is retried and then finds it
+                raise ConcurrencyError("feeding account opened by a parallel request") from e
             acc._sys({'state': 'active'})
             acc.message_post(body=_("Feeding account opened for %(s)s -> %(p)s by %(u)s's first entry.", s=supplier.display_name,
                                     p=purchase_in.display_name, u=self.env.user.name))

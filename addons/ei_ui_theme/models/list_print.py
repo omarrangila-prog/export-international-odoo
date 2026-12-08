@@ -25,8 +25,11 @@ class EiListPrint(models.AbstractModel):
         names = [f for f in (payload.get('fields') or []) if f in Model._fields and Model._fields[f].type not in ('binary', 'one2many', 'many2many')]
         if not names:
             names = ['display_name']
-        order = ', '.join('%s %s' % (o['name'], 'asc' if o.get('asc', True) else 'desc') for o in (payload.get('order') or [])
-                          if o.get('name') in Model._fields and Model._fields[o['name']].store) or None
+        raw = payload.get('order') or []
+        if isinstance(raw, str):                 # already cleaned (the PDF engine passes the cleaned data back): "name asc, date desc"
+            raw = [{'name': x.split()[0], 'asc': not x.strip().endswith('desc')} for x in raw.split(',') if x.strip()]
+        order = ', '.join('%s %s' % (o['name'], 'asc' if o.get('asc', True) else 'desc') for o in raw
+                          if isinstance(o, dict) and o.get('name') in Model._fields and Model._fields[o['name']].store) or None
         return {'model': model, 'domain': payload.get('domain') or [], 'ids': [int(i) for i in payload.get('ids') or []] or False,
                 'fields': names, 'title': (payload.get('title') or Model._description or model)[:120], 'order': order}
 

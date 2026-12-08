@@ -114,8 +114,8 @@ module.exports = {
     await flow('8 Import parent statement opens the matched statement', async () => {
       await s.menu('More', 'Import parent statement');
       await pickM2O('partner_id', 'DEMO Parent');
-      await p.locator('.modal .o_field_widget[name=date_from] input').fill('10/01/2026'); await p.keyboard.press('Enter');
-      await p.locator('.modal .o_field_widget[name=date_to] input').fill('10/31/2026'); await p.keyboard.press('Enter');
+      await p.locator('.modal .o_field_widget[name=date_from] input').fill('01/10/2026'); await p.keyboard.press('Enter');
+      await p.locator('.modal .o_field_widget[name=date_to] input').fill('31/10/2026'); await p.keyboard.press('Enter');
       await upload('parent.csv', `Invoice No,Date,Amount,Tax\nE2E-INV-${stamp},06/10/2026,1000,0\n`);
       await fillNum('control_total', 1000);   // the total printed on the parent's statement is required
       await p.locator('.modal button', { hasText: 'Import and match' }).click(); await p.waitForTimeout(2500);

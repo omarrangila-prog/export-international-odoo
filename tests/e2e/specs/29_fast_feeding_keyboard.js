@@ -64,7 +64,8 @@ module.exports = {
     await ctx.shot(p, '29_saved_keyboard');
 
     // T14: 4.574 typed as kg is caught; a tick is needed to keep it
-    await p.getByRole('button', { name: 'Add Coil' }).click(); await p.waitForSelector('#ei-fd-qty');
+    // Save & Add Next Coil (Enter above) already opened the next coil; Add Coil is only offered when no coil is open
+    if (!(await p.locator('#ei-fd-qty').count())) { await p.getByRole('button', { name: 'Add Coil' }).click(); await p.waitForSelector('#ei-fd-qty'); }
     await p.fill('#ei-fd-coil', 'KEY-2'); await p.locator('.ei-fd-unit button', { hasText: 'kg' }).click(); await p.fill('#ei-fd-qty', '4.574'); await p.waitForTimeout(1200);
     ctx.check(await p.locator('.ei-fd-smallw').count() === 1 && /0\.004574 MTL/.test(await p.locator('.ei-fd-smallw').innerText()), 'T14 4.574 kg shows 0.004574 MTL with a warning, not 0.005', await p.locator('.ei-fd-smallw').innerText().catch(() => ''));
     await p.locator('.ei-fd-editor .ei-fd-field', { hasText: 'Purchase rate / MTL' }).locator('input').fill('229500');

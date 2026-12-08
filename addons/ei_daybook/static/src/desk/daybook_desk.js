@@ -45,7 +45,7 @@ export class EiDaybookDesk extends Component {
     toggleMore() { this.state.more = !this.moreShown; if (this.state.more) { this.focus(".ei-db-chq"); } }
     // the day's book on screen, as PDF or Excel, or printed, one click from here (client, 7 Dec 2026)
     async today(mode) {
-        try { const act = await this.orm.call("ei.daybook.print", "ei_today", [this.kind, mode || "view"]); await this.action.doAction(act); }
+        try { const act = await this.orm.call("ei.daybook.print", "ei_today", [this.kind, mode || "view", this.state.e.date || false]); await this.action.doAction(act); }
         catch (e) { this.state.error = (e && e.data && e.data.message) || "The day book could not be opened."; }
     }
 

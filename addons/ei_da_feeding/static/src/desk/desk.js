@@ -284,7 +284,9 @@ export class EiDaFeeding extends Component {
         this.state.partyLook = { term: "", rows: [] }; this.state.dupes = null; this.state.da = null; this.state.line = null;
         this.state.pl = { supplier: { term: "", rows: [] }, pin: { term: "", rows: [] } };
         // "More details" opens as the person left it last time (set on the element: a bound attribute would always open it)
-        setTimeout(() => { const el = document.querySelector(".ei-fd-newhead details.ei-fd-more"); if (el) { el.open = !!this.state.moreOpen; } }, 20);
+        // (the box can appear a moment later, after its date boxes are drawn: try for up to a second)
+        const openMore = (n) => { const el = document.querySelector(".ei-fd-newhead details.ei-fd-more"); if (el) { el.open = !!this.state.moreOpen; } else if (n > 0) { setTimeout(() => openMore(n - 1), 50); } };
+        setTimeout(() => openMore(20), 20);
         this.focusSoon("#ei-fd-daname");
     }
     // The three parties: type a name or an old code, pick it (Enter takes the first row). Everything already in the system is

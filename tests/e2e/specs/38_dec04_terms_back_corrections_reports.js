@@ -109,7 +109,7 @@ module.exports = {
 
     // ------------------------------------------------------------------ order request and customer ledger on screen
     await p.goto(`${ctx.base}/odoo/action-ei_daybook.ei_order_request_action`); await p.waitForSelector('.modal .o_form_view', { timeout: 30000 });
-    await p.locator('.modal .o_field_widget[name="date"] input').fill('12/01/2026'); await p.keyboard.press('Tab');
+    await p.locator('.modal .o_field_widget[name="date"] input').fill('01/12/2026'); await p.keyboard.press('Tab');
     await p.waitForTimeout(400);
     await p.locator('.modal').getByRole('button', { name: 'View on screen' }).click();
     await p.waitForSelector('iframe', { timeout: 30000 }); await p.waitForTimeout(2500);
@@ -122,7 +122,7 @@ module.exports = {
     const cf = p.locator('.modal .o_field_widget[name="code_id"] input');
     await cf.fill('D.01'); await p.waitForSelector('.o-autocomplete--dropdown-item', { timeout: 15000 }); await p.waitForTimeout(500); await p.locator('.o-autocomplete--dropdown-item').first().click(); await p.waitForTimeout(600);
     await ctx.shot(p, '38_ledger_dialog');
-    for (const [f, v] of [['date_from', '11/01/2026'], ['date_to', '12/31/2026']]) {
+    for (const [f, v] of [['date_from', '01/11/2026'], ['date_to', '31/12/2026']]) {
       const w = p.locator(`.modal .o_field_widget[name="${f}"]`); await w.click(); await p.waitForTimeout(300);
       await w.locator('input').first().fill(v); await p.keyboard.press('Tab'); await p.waitForTimeout(300); }
     await p.keyboard.press('Tab'); await p.waitForTimeout(300);

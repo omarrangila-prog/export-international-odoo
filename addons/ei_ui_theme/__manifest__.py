@@ -30,6 +30,7 @@
             'ei_ui_theme/static/src/common/icons.js',
             'ei_ui_theme/static/src/common/dmy_date.scss',
             'ei_ui_theme/static/src/common/dmy_date.js',
+            'ei_ui_theme/static/src/common/numeric_dates.js',
             'ei_ui_theme/static/src/common/dmy_date.xml',
             'ei_ui_theme/static/src/print/list_print.scss',
             'ei_ui_theme/static/src/print/list_print.js',

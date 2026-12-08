@@ -113,9 +113,13 @@ class EiDaybookPrint(models.TransientModel):
         return self.env['ei.report.download']._download(_xlsx(sheets), '%s.xlsx' % d['title'].replace('/', '-'))
 
     @api.model
-    def ei_today(self, kind, mode='view'):
-        """Today's cash book (or online feeding) in one click from the entry screen (client, 7 Dec 2026): on screen, PDF, Excel or Print."""
-        w = self.create({'kind': kind if kind in ('online', 'cash') else 'all', 'include_waiting': True})
+    def ei_today(self, kind, mode='view', day=False):
+        """Today's cash book (or online feeding) in one click from the entry screen (client, 7 Dec 2026): on screen, PDF, Excel or Print.
+        `day` is the date on the entry screen (ISO), so the book printed is the day being entered; today when not given."""
+        vals = {'kind': kind if kind in ('online', 'cash') else 'all', 'include_waiting': True}
+        if day:
+            vals.update(date_from=fields.Date.to_date(day), date_to=fields.Date.to_date(day))
+        w = self.create(vals)
         mode = {True: 'pdf', False: 'view'}.get(mode, mode)          # older screens sent True / False
         return {'pdf': w.action_print, 'excel': w.action_excel, 'print': w.action_direct}.get(mode, w.action_view)()
 

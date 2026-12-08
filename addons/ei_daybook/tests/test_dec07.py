@@ -165,6 +165,8 @@ class TestDec07(TransactionCase):
         self.assertIn(b'07/12/2026', html)
         act = self.env['ei.daybook.print'].with_user(self.maker).ei_today('cash')
         self.assertEqual((act['type'], act['report_name']), ('ir.actions.report', 'ei_daybook.report_daybook'))
+        w2 = self.env['ei.daybook.print'].browse(self.env['ei.daybook.print'].with_user(self.maker).ei_today('cash', 'view', '2026-12-07')['context']['active_ids'])
+        self.assertEqual((str(w2.date_from), str(w2.date_to)), ('2026-12-07', '2026-12-07'))   # the book of the date on the entry screen
 
     # ------------------------------------------------------------------ D07-01 / D07-04: items
     def test_06_item_typed_twice_is_one_item_and_mistakes_can_be_removed(self):

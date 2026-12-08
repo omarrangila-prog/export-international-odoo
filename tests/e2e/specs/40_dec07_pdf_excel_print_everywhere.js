@@ -42,21 +42,23 @@ module.exports = {
     ctx.check(await p.locator('.ei-listprint .ei-lp-pdf').count() === 1 && await p.locator('.ei-listprint .ei-lp-xlsx').count() === 1 && await p.locator('.ei-listprint .ei-lp-print').count() === 1,
       'P01 the cash book list has PDF, Excel and Print buttons');
     await ctx.shot(p, '40_list_buttons');
+    const cell = (await p.locator('.o_data_row td[name="date"]').first().innerText().catch(() => '')).trim();
+    ctx.check(/^\d\d\/\d\d\/\d{4}$/.test(cell), 'P01b dates in the list read DD/MM/YYYY (not "Dec 8")', cell);
     const pdf = await download(() => p.locator('.ei-lp-pdf').click());
     ctx.check(pdf.buf.slice(0, 5).toString() === '%PDF-' && pdf.buf.length > 3000, 'P02 PDF downloads a real PDF of the list', `${pdf.name} ${pdf.buf.length} bytes`);
     const xl = await download(() => p.locator('.ei-lp-xlsx').click());
     const xt = xlsxText(xl.buf);
-    ctx.check(xl.buf.slice(0, 2).toString() === 'PK' && xt.includes(`PRINT IN ${stamp}`) && xt.includes(`PRINT OUT ${stamp}`), 'P03 Excel downloads the list\'s rows (both entries inside)', `${xl.name} ${xl.buf.length}`);
+    ctx.check(xl.buf.slice(0, 2).toString() === 'PK' && xt.includes(`DEMO PRINT PARTY ${stamp}`) && /<v>45000(\.0)?<\/v>/.test(xt) && /<v>1800(\.0)?<\/v>/.test(xt), 'P03 Excel downloads the list\'s rows (both entries inside, the columns shown on screen)', `${xl.name} ${xl.buf.length}`);
     await p.evaluate(() => { window.eiLastPrint = ''; });
     await p.locator('.ei-lp-print').click();
     const url = await printed();
     const frameText = await p.frameLocator('iframe.ei-print-frame').locator('body').innerText().catch(() => '');
-    ctx.check(/report_ei_list/.test(url) && frameText.includes(`PRINT IN ${stamp}`) && /\d\d\/\d\d\/\d{4}/.test(frameText), 'P04 Print opens the print window on the list (dates DD/MM/YYYY), the screen stays', frameText.slice(0, 120));
+    ctx.check(/report_ei_list/.test(url) && frameText.includes(`DEMO PRINT PARTY ${stamp}`) && /45,000\.00/.test(frameText) && /\d\d\/\d\d\/\d{4}/.test(frameText), 'P04 Print opens the print window on the list (dates DD/MM/YYYY), the screen stays', frameText.slice(0, 120));
     // only the ticked row
-    await p.locator('.o_data_row', { hasText: `PRINT OUT ${stamp}` }).locator('.o_list_record_selector input').check(); await p.waitForTimeout(600);
+    await p.locator('.o_data_row', { hasText: '1,800.00' }).locator('.o_list_record_selector input').check(); await p.waitForTimeout(600);
     if (await p.locator('.ei-lp-xlsx').count()) {
       const one = xlsxText((await download(() => p.locator('.ei-lp-xlsx').click())).buf);
-      ctx.check(one.includes(`PRINT OUT ${stamp}`) && !one.includes(`PRINT IN ${stamp}`), 'P05 with a row ticked, only that row is in the file');
+      ctx.check(/<v>1800(\.0)?<\/v>/.test(one) && !/<v>45000(\.0)?<\/v>/.test(one), 'P05 with a row ticked, only that row is in the file');
     } else { ctx.check(false, 'P05 the buttons stay when a row is ticked'); }
 
     // ================================================================== other lists: Due Payments, ledger by code, feeding entries

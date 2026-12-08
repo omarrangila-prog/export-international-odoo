@@ -56,9 +56,16 @@ export class EiDmyDate extends Component {
     }
     onKey(ev) { if (ev.key === "Enter") { this.commit(); } }        // the screen's own Enter (next box) still runs after this
     openPicker(ev) {
-        const p = ev.currentTarget.parentElement.querySelector(".ei-dmy-native");
-        if (!p || this.props.disabled) { return; }
+        // the browser's own calendar, on a date box made only for this moment (so no hidden box sits in the form for Tab and Enter)
+        if (this.props.disabled) { return; }
+        const wrap = ev.currentTarget.parentElement;
+        wrap.querySelectorAll(".ei-dmy-native").forEach((x) => x.remove());
+        const p = document.createElement("input");
+        p.type = "date"; p.className = "ei-dmy-native"; p.tabIndex = -1; p.setAttribute("aria-hidden", "true");
         p.value = this.props.value || "";
+        p.addEventListener("change", (e) => { this.onPicked(e); p.remove(); });
+        p.addEventListener("blur", () => setTimeout(() => p.remove(), 300));
+        wrap.appendChild(p);
         try { p.showPicker(); } catch { p.focus(); }
     }
     onPicked(ev) { this.state.draft = null; this.state.error = ""; if (ev.target.value) { this.props.onChange(ev.target.value); } }
