@@ -14,7 +14,7 @@ import json
 import zipfile
 
 from odoo import Command, fields
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests import TransactionCase, tagged
 
 SEVEN = ['5220', '5060', '5060', '5024', '6250', '545', '1050']
@@ -247,3 +247,28 @@ class TestDec07(TransactionCase):
         self.seven('2026-12-07')
         o = self.env['ei.order.request'].with_user(self.maker).create({'date': '2026-12-07'})
         self.assertEqual(o.action_direct()['params']['url'], '/report/html/ei_daybook.report_order_request/%s' % o.id)
+
+    # ------------------------------------------------------------------ D07-12: the brief's other payment cases
+    def test_10_payment_cases_prior_day_expense_duplicate_other_supplier_shared_code(self):
+        self.seven('2026-12-07', 'SYN-D7-CASES')
+        self.pay('2026-12-06', 700000)                                       # paid the day before: not on the 7th's sheet
+        self.pay('2026-12-07', 5000, debit=self.c_pl)                        # an expense to the P&L code: not a payment to the supplier
+        a = self.pay('2026-12-07', 1000000)
+        with self.assertRaises(UserError), self.env.cr.savepoint():         # the same payment typed twice is stopped
+            self.pay('2026-12-07', 1000000)
+        r = self.book.desk_save('cash', False, {'date': '2026-12-07', 'amount': 1000000, 'credit_code_id': self.c_bank.id, 'debit_code_id': self.c_trade.id,
+                                                 'credit_narration': 'PAID', 'duplicate_ok_reason': 'TEST: two cheques'}, True)
+        b = self.env['ei.daybook.entry'].browse(r['entry']['id'])           # both real (reason written): two entries, each listed once
+        s = self.sheet('2026-12-07')
+        self.assertEqual((a.state, b.state), ('approved', 'approved'))
+        self.assertEqual(sorted(x['entry'] for x in s['payments']), sorted([a.name, b.name]))
+        self.assertEqual((s['total_paid'], s['closing'], s['balance_known']), (2000000.0, 4918985.05, True))
+        # rerun: the same figures (nothing is written by printing)
+        self.assertEqual(self.sheet('2026-12-07')['closing'], 4918985.05)
+        # the purchase code is linked to another mill: the payments are not put on this sheet and the balance is not touched
+        other = self.env['res.partner'].create({'name': 'SYN OTHER MILLS', 'is_company': True, 'ei_is_supplier_mill': True})
+        self.c_trade.sudo().mill_partner_id = other
+        s = self.sheet('2026-12-07')
+        self.assertEqual((s['payments'], s['total_paid'], s['closing']), ([], 0.0, 6918985.05))
+        self.assertEqual(sorted(x['entry'] for x in s['loose']), sorted([a.name, b.name]))
+        self.assertTrue(all('linked to SYN OTHER MILLS' in x['reason'] for x in s['loose']))

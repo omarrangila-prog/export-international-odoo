@@ -45,8 +45,12 @@ class EiDaybookLeg(models.Model):
               FROM ei_daybook_entry e JOIN ei_legacy_code c ON c.id = e.%(code)s""",
                                                n=1 if side == 'credit' else 0, side=side, code=SQL.identifier(code),
                                                other=SQL.identifier(other), narr=SQL.identifier(narr))
+        # entries changed earlier in the same request (saved, approved, reversed) are written before the view is read (9 Dec 2026)
+        E = self.env['ei.daybook.entry']
+        flush = [E._fields[f] for f in ('kind', 'state', 'company_id', 'currency_id', 'date', 'amount', 'debit_code_id', 'credit_code_id',
+                                        'debit_narration', 'credit_narration', 'maker_id', 'reversal_of_id')]
         return SQL("(%s UNION ALL %s)", one('debit', 'debit_code_id', 'credit_code_id', 'debit_narration'),
-                   one('credit', 'credit_code_id', 'debit_code_id', 'credit_narration'))
+                   one('credit', 'credit_code_id', 'debit_code_id', 'credit_narration'), to_flush=flush)
 
     def action_open_entry(self):
         self.ensure_one()
