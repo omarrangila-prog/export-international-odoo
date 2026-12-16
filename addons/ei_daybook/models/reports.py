@@ -105,7 +105,7 @@ class EiOrderRequest(models.TransientModel):
         return self.env['ei.da.line'].search(dom).sorted(lambda l: (l.da_id.parent_partner_id.name or '', l.da_id.purchase_in_id.name or '',
                                                                     l.da_id.name or '', l.id))
 
-    def _payments(self, groups):
+    def _payments(self, groups, extra=(), unknown=()):
         """PAYMENT of each sheet (client, 7 Dec 2026): an APPROVED day-book entry dated on the sheet's date that DEBITS one of the
         sheet's purchase codes (the coils' "purchase / sale code", e.g. 14.12) is a payment to that supplier; the approved reversal of
         such a payment (it credits the code back) takes it out again. Each entry is listed once, never per coil. A payment is NOT put
@@ -118,7 +118,7 @@ class EiOrderRequest(models.TransientModel):
         for l in env['ei.da.line'].search([('da_id.date', '=', self.date), ('da_id.state', 'in', LIVE_DA), ('feeding_method', '!=', False),
                                            ('trade_code_id', '!=', False)]):
             owners.setdefault(l.trade_code_id.id, set()).add((l.da_id.parent_partner_id.id, l.da_id.purchase_in_id.id))
-        codes = set()
+        codes = set(extra) | set(unknown)
         for lines in groups.values():
             codes |= {l.trade_code_id.id for l in lines if l.trade_code_id}
         legs = env['ei.daybook.leg'].search([('code_id', 'in', list(codes)), ('date', '=', self.date), ('is_opening', '=', False),
@@ -137,7 +137,15 @@ class EiOrderRequest(models.TransientModel):
                    'from': '%s %s' % (g.other_code_id.legacy_code or '', g.other_code_id.original_name or ''),
                    'narration': g.narration or '', 'amount': float(amount), 'what': what, 'kind': e.kind}
             sheets = owners.get(code.id, set())
+            if not sheets and code.id in extra:
+                # no coil on this code today: a payment-only sheet of the code's own mill and buyer (16 Dec 2026)
+                sheets = {(code.mill_partner_id.id, code.buyer_partner_id.id)}
             mine = [k for k in sheets if k in {(s.id, p.id) for s, p in groups}]
+            if code.id in unknown:
+                row['reason'] = _('code %s has no coil this day and its mill / buying company is not known: say which supplier it was paid to',
+                                  code.legacy_code)
+                loose.append(row)
+                continue
             if len(sheets) != 1 or not mine:
                 row['reason'] = _('code %s is on the coils of %s sheets of this day: say which supplier it was paid to',
                                   code.legacy_code, len(sheets))
@@ -152,6 +160,30 @@ class EiOrderRequest(models.TransientModel):
             out.setdefault((sup_id, pin_id), []).append(row)
         return out, loose
 
+    def _payment_only_codes(self, groups):
+        """Purchase codes paid on the date that have no coil that day (client, 16 Dec 2026: "if a company has no MTL, only its payment
+        should be shown"). Only a code whose mill and buying company are known gets a sheet; any other payment stays listed as not put
+        on any sheet, with the reason. Returns (codes with a payment-only sheet, codes whose mill / buyer is not known)."""
+        env = self.sudo().env
+        on_sheets = {l.trade_code_id.id for lines in groups.values() for l in lines if l.trade_code_id}
+        legs = env['ei.daybook.leg'].search([('date', '=', self.date), ('is_opening', '=', False), ('state', 'in', LIVE_ENTRY),
+                                             ('company_id', '=', self.env.company.id), ('side', '=', 'debit'),
+                                             ('code_id.source_sheet_key', '=', 'FOR PURCHASE')])
+        out = unknown = env['ei.legacy.code']
+        for code in legs.mapped('code_id'):
+            if code.id in on_sheets:
+                continue
+            if not (code.mill_partner_id and code.buyer_partner_id):
+                if not (self.supplier_id or self.purchaser_id):
+                    unknown |= code           # listed as not put on any sheet, with the reason (never hidden)
+                continue
+            if self.supplier_id and code.mill_partner_id != self.supplier_id:
+                continue
+            if self.purchaser_id and code.buyer_partner_id != self.purchaser_id:
+                continue
+            out |= code
+        return out, unknown
+
     def sheets(self):
         """One dict per supplier x purchasing company: header, rows (each coil its own row), the day's payments and totals. Used by the
         PDF, the spreadsheet and the tests (one source)."""
@@ -159,7 +191,10 @@ class EiOrderRequest(models.TransientModel):
         groups = OrderedDict()
         for l in self._lines():
             groups.setdefault((l.da_id.parent_partner_id, l.da_id.purchase_in_id), []).append(l)
-        paid, loose = self._payments(groups)
+        extra, unknown = self._payment_only_codes(groups)
+        for code in extra:
+            groups.setdefault((code.mill_partner_id, code.buyer_partner_id), [])
+        paid, loose = self._payments(groups, extra.ids, unknown.ids)
         out = []
         for (sup, pin), lines in groups.items():
             bal = Decimal(str(self.opening or 0))
@@ -197,9 +232,11 @@ class EiOrderRequest(models.TransientModel):
             # paid more than the sheet and no balance brought forward: the payment may be for earlier purchases. The sheet says
             # so and shows no balance, rather than a made-up negative one (client example: 15,000,000 paid, 6,918,985.05 bought)
             unexplained = float(total_paid - total_value) if (not opening_given and total_paid > total_value) else 0.0
+            if not rows and not pays:
+                continue
             out.append({
                 'purchaser': pin.name or _('Purchasing company not known'), 'supplier': sup.name or _('Supplier not known'),
-                'method': ', '.join(sorted(methods)) or _('direct rates'), 'date': dmy(self.date), 'rows': rows,
+                'method': ', '.join(sorted(methods)) or (_('direct rates') if rows else _('payment only, no coil this day')), 'date': dmy(self.date), 'rows': rows,
                 'total_weight': float(sum(Decimal(str(r['weight'])) for r in rows)),
                 'total_value': float(total_value), 'opening': float(self.opening or 0),
                 'opening_given': opening_given, 'closing': float(bal), 'payments': pays, 'total_paid': float(total_paid),
@@ -345,7 +382,7 @@ class EiCustomerLedger(models.TransientModel):
                 g = rec
                 other = g.other_code_id
                 desc = ('%s %s' % (other.original_name or g.narration or '', dmy(g.date))).strip() if kind == 'entry' else \
-                    _('Balance brought forward')
+                    self.env._('Balance brought forward')       # self.env._: this method has a local 'cr' (credit), which _() takes for a cursor
                 rows.append({'date': dmy(day), 'description': desc, 'qty': 0.0, 'rate': 0.0, 'mdays': 0, 'debit': dr, 'credit': cr,
                              'dc': 'DR' if bal >= 0 else 'CR', 'balance': abs(bal), 'due_date': '', 'lifting': '', 'kind': kind,
                              'res_model': 'ei.daybook.entry', 'res_id': g.entry_id.id})
@@ -357,7 +394,10 @@ class EiCustomerLedger(models.TransientModel):
             'opening_dc': 'DR' if opening >= 0 else 'CR', 'rows': rows,
             'total_qty': float(sum(Decimal(str(r['qty'])) for r in rows if r['kind'] == 'sale')),
             'total_debit': sum(r['debit'] for r in rows), 'total_credit': sum(r['credit'] for r in rows),
-            'closing': closing, 'closing_dc': 'DR' if closing >= 0 else 'CR', 'not_due': not_due, 'due': closing - not_due,
+            # 16 Dec 2026: a credit balance (money received beyond the sales) is never shown as a negative PAYMENT DUE; it is printed
+            # on its own line as a credit balance (advance). The balance itself is unchanged.
+            'closing': closing, 'closing_dc': 'DR' if closing >= 0 else 'CR', 'not_due': not_due, 'due': max(closing - not_due, 0),
+            'advance': max(-closing, 0),
             'whole_rupees': self.whole_rupees,
         }
 
@@ -402,5 +442,6 @@ class EiCustomerLedger(models.TransientModel):
                        ['%s    %s' % (d['name'], d['code']), _('FROM %s TO %s', d['from'], d['to']), _('Current Date:- %s', d['printed'])],
                        cols, rows, [['', 'TOTAL', d['total_qty'], '', '', d['total_debit'], d['total_credit']],
                                     ['', '', '', '', '', '', '', '', '', 'PAYMENT NOT DUE', d['not_due']],
-                                    ['', '', '', '', '', '', '', '', '', 'PAYMENT DUE', d['due']]])])
+                                    ['', '', '', '', '', '', '', '', '', 'PAYMENT DUE', d['due']]]
+                                   + ([['', '', '', '', '', '', '', '', '', 'CREDIT BALANCE (ADVANCE)', d['advance']]] if d['advance'] else []))])
         return self.env['ei.report.download']._download(data, 'Ledger %s %s.xlsx' % (d['code'], self.date_to))

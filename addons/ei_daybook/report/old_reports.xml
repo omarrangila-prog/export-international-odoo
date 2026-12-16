@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- The client's daily reports (16 Dec 2026, Daily Reporting Requirements 2-12), printed like the old DOS sheets: white, monospace,
+         figures right-aligned, the column heading repeated on every page, rows never cut in two. Each report also on screen and in Excel. -->
+    <record id="paperformat_ei_portrait" model="report.paperformat">
+        <field name="name">Export International A4 portrait</field>
+        <field name="format">A4</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">10</field><field name="margin_bottom">10</field><field name="margin_left">8</field><field name="margin_right">8</field>
+        <field name="header_line" eval="False"/><field name="header_spacing">0</field><field name="dpi">90</field>
+    </record>
+
+    <!-- one PDF and one screen action per report -->
+    <record id="action_report_daily_cashbook" model="ir.actions.report">
+        <field name="name">Daily cashbook</field><field name="model">ei.daily.cashbook</field><field name="report_type">qweb-pdf</field>
+        <field name="report_name">ei_daybook.report_daily_cashbook</field><field name="paperformat_id" ref="paperformat_ei_portrait"/>
+        <field name="print_report_name">'Daily cashbook %s' % object.date_from</field>
+    </record>
+    <record id="action_report_daily_cashbook_html" model="ir.actions.report">
+        <field name="name">Daily cashbook (screen)</field><field name="model">ei.daily.cashbook</field><field name="report_type">qweb-html</field>
+        <field name="report_name">ei_daybook.report_daily_cashbook</field>
+    </record>
+    <record id="action_report_receivables" model="ir.actions.report">
+        <field name="name">Receivables</field><field name="model">ei.receivables.report</field><field name="report_type">qweb-pdf</field>
+        <field name="report_name">ei_daybook.report_receivables</field><field name="paperformat_id" ref="paperformat_ei_portrait"/>
+        <field name="print_report_name">'Receivables %s %s' % (object.order, object.date_to)</field>
+    </record>
+    <record id="action_report_receivables_html" model="ir.actions.report">
+        <field name="name">Receivables (screen)</field><field name="model">ei.receivables.report</field><field name="report_type">qweb-html</field>
+        <field name="report_name">ei_daybook.report_receivables</field>
+    </record>
+    <record id="action_report_group_balances" model="ir.actions.report">
+        <field name="name">Group balances</field><field name="model">ei.group.balance.report</field><field name="report_type">qweb-pdf</field>
+        <field name="report_name">ei_daybook.report_group_balances</field><field name="paperformat_id" ref="paperformat_ei_portrait"/>
+        <field name="print_report_name">'Group balances %s %s' % (object.groups, object.date_to)</field>
+    </record>
+    <record id="action_report_group_balances_html" model="ir.actions.report">
+        <field name="name">Group balances (screen)</field><field name="model">ei.group.balance.report</field><field name="report_type">qweb-html</field>
+        <field name="report_name">ei_daybook.report_group_balances</field>
+    </record>
+    <record id="action_report_customer_days" model="ir.actions.report">
+        <field name="name">Customer number of days</field><field name="model">ei.customer.days.report</field><field name="report_type">qweb-pdf</field>
+        <field name="report_name">ei_daybook.report_customer_days</field><field name="paperformat_id" ref="paperformat_ei_portrait"/>
+        <field name="print_report_name">'Days %s %s' % (object.code_id.legacy_code, object.as_of)</field>
+    </record>
+    <record id="action_report_customer_days_html" model="ir.actions.report">
+        <field name="name">Customer number of days (screen)</field><field name="model">ei.customer.days.report</field><field name="report_type">qweb-html</field>
+        <field name="report_name">ei_daybook.report_customer_days</field>
+    </record>
+    <record id="action_report_level_summary" model="ir.actions.report">
+        <field name="name">Daily level summary</field><field name="model">ei.level.summary.report</field><field name="report_type">qweb-pdf</field>
+        <field name="report_name">ei_daybook.report_level_summary</field><field name="paperformat_id" ref="paperformat_ei_portrait"/>
+        <field name="print_report_name">'Level summary %s' % object.date</field>
+    </record>
+    <record id="action_report_level_summary_html" model="ir.actions.report">
+        <field name="name">Daily level summary (screen)</field><field name="model">ei.level.summary.report</field><field name="report_type">qweb-html</field>
+        <field name="report_name">ei_daybook.report_level_summary</field>
+    </record>
+    <record id="action_report_segment" model="ir.actions.report">
+        <field name="name">DA / contract (segment wise)</field><field name="model">ei.segment.report</field><field name="report_type">qweb-pdf</field>
+        <field name="report_name">ei_daybook.report_segment</field><field name="paperformat_id" ref="paperformat_ei_landscape"/>
+        <field name="print_report_name">'DA segment %s %s' % (object.date_from, object.date_to)</field>
+    </record>
+    <record id="action_report_segment_html" model="ir.actions.report">
+        <field name="name">DA / contract (screen)</field><field name="model">ei.segment.report</field><field name="report_type">qweb-html</field>
+        <field name="report_name">ei_daybook.report_segment</field>
+    </record>
+
+    <template id="ei_old_print_style">
+        <t t-call="ei_daybook.ei_legacy_sheet_style"/>
+        <style>
+            .ei-old { font-family: "DejaVu Sans Mono", "Courier New", monospace; font-size: 9.5px; color: #000; background: #fff; }
+            .ei-old table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+            .ei-old thead { display: table-header-group; }
+            .ei-old tr { page-break-inside: avoid; }
+            .ei-old th, .ei-old td { border: 1px solid #555; padding: 1px 4px; vertical-align: top; overflow-wrap: anywhere; }
+            .ei-old th { font-weight: normal; text-align: center; letter-spacing: .04em; }
+            .ei-old .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+            .ei-old .c { text-align: center; }
+            .ei-old .t { text-align: center; font-size: 11px; margin: 0 0 6px; }
+            .ei-old .tot td { font-weight: bold; border-top: 2px solid #000; }
+            .ei-old .day + .day { page-break-before: always; }
+            .ei-old .blk { page-break-inside: avoid; margin-bottom: 8px; }
+            .ei-old .blk table td, .ei-old .blk table th { border: 0; border-bottom: 1px dotted #999; }
+            .ei-old .sum { margin: 2px 0 10px; }
+            .ei-old .note { font-family: Arial, sans-serif; font-size: 8.5px; color: #444; margin-top: 6px; }
+            .ei-old .warn { font-family: Arial, sans-serif; font-size: 8.5px; color: #a33; border: 1px solid #a33; padding: 3px 5px; margin-top: 6px; }
+            .ei-old .head4 { display: flex; justify-content: center; gap: 22px; margin-bottom: 6px; }
+            .ei-old .head4 div { text-align: center; } .ei-old .head4 b { display: block; border: 1px solid #555; padding: 1px 10px; font-weight: normal; }
+            .ei-old .gt { border-top: 1px dashed #555; border-bottom: 1px dashed #555; padding: 2px 4px; margin: 4px 0; }
+            @media screen { .ei-old { max-width: 1100px; margin: 0 auto; } .ei-old .day + .day { margin-top: 24px; } }
+        </style>
+    </template>
+
+    <!-- 3 Daily cashbook -->
+    <template id="report_daily_cashbook">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="w">
+                <t t-set="d" t-value="w.report_data()"/>
+                <t t-call="web.basic_layout">
+                    <t t-call="ei_daybook.ei_old_print_style"/>
+                    <div class="page ei-old">
+                        <div t-foreach="d['days']" t-as="day" class="day">
+                            <p class="t">CASH BOOK OF<br/><t t-out="day['date']"/><br/><small t-out="d['book']"/></p>
+                            <table>
+                                <colgroup><col style="width:11%"/><col style="width:21%"/><col style="width:38%"/><col style="width:7%"/><col style="width:11.5%"/><col style="width:11.5%"/></colgroup>
+                                <thead><tr><th>DATE</th><th>A/C NAME</th><th>D E S C R I P T I O N   W I T H   C O D E</th><th>CODE</th><th>CREDIT AMT</th><th>DEBIT AMT</th></tr></thead>
+                                <tbody>
+                                    <tr t-foreach="day['rows']" t-as="r">
+                                        <td t-out="r['date']"/><td t-out="r['name']"/>
+                                        <td><t t-out="r['desc']"/><t t-if="r['more']"><br/><t t-out="r['more']"/></t></td>
+                                        <td class="r" t-out="r['code']"/>
+                                        <td class="r" t-out="w.plain(r['credit'], 2)"/><td class="r" t-out="w.plain(r['debit'], 2)"/></tr>
+                                    <tr class="tot"><td colspan="4"/><td class="r" t-out="w.plain(day['credit'], 0)"/><td class="r" t-out="w.plain(day['debit'], 0)"/></tr>
+                                </tbody>
+                            </table>
+                            <p t-if="day['waiting']" class="note"><t t-out="day['waiting']"/> entr(y/ies) of this day not approved yet: not printed and not in the totals.</p>
+                        </div>
+                        <p t-if="len(d['days']) &gt; 1" class="note"><b>All days: credit <t t-out="w.fmt(d['credit'], 2)"/>, debit <t t-out="w.fmt(d['debit'], 2)"/></b></p>
+                        <p class="note">Approved entries only. Each entry prints its credit line, then its debit line.
+                            <t t-if="d['safe']">Cash in hand <t t-out="d['safe']"/>: its own lines are not printed; its balance is printed at the top (brought forward, credit) and at the end (carried forward, debit), as the old cash book.</t>
+                            <t t-else="">No cash-in-hand code chosen: every line of every entry is printed and no balance line is added.</t>
+                            Combine: the cash book entries first, then the online entries. Nothing is posted by printing.</p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- 4-5 Receivables -->
+    <template id="report_receivables">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="w">
+                <t t-set="d" t-value="w.report_data()"/>
+                <t t-call="web.basic_layout">
+                    <t t-call="ei_daybook.ei_old_print_style"/>
+                    <div class="page ei-old">
+                        <div class="head4">
+                            <div>TOTAL AMOUNT<b class="r" t-out="w.fmt(d['total'])"/></div>
+                            <div>RECEIVABLE<b class="r" t-out="w.fmt(d['rece'])"/></div>
+                            <div>N.RECEIVABLE<b class="r" t-out="w.fmt(d['nrece'])"/></div>
+                            <div>PAYABLE<b class="r" t-out="w.fmt(d['payable'])"/></div>
+                        </div>
+                        <p style="margin:0 0 3px">RECEIVABLE TILL <t t-out="d['till']"/> - <t t-out="d['order'].upper()"/></p>
+                        <table>
+                            <colgroup><col style="width:9%"/><col style="width:39%"/><col style="width:13%"/><col style="width:13%"/><col style="width:13%"/><col style="width:13%"/></colgroup>
+                            <thead><tr><th>CODE</th><th>PARTY NAME</th><th>T.AMOUNT</th><th>RECE.</th><th>N.RECE.</th><th>PAYABLE</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="d['rows']" t-as="r"><td class="r" t-out="r['code']"/><td t-out="r['name']"/>
+                                    <td class="r" t-out="w.plain(r['total'])"/><td class="r" t-out="w.plain(r['rece'])"/>
+                                    <td class="r" t-out="w.plain(r['nrece'])"/><td class="r" t-out="w.plain(r['payable'])"/></tr>
+                                <tr class="tot"><td/><td>TOTAL (<t t-out="len(d['rows'])"/> codes)</td><td class="r" t-out="w.plain(d['sum_total'])"/>
+                                    <td class="r" t-out="w.plain(d['rece'])"/><td class="r" t-out="w.plain(d['nrece'])"/><td class="r" t-out="w.plain(d['payable'])"/></tr>
+                            </tbody>
+                        </table>
+                        <p class="note">Every customer code with a balance on <t t-out="d['till']"/>, in whole rupees. T.AMOUNT = a debit balance (RECE. = due,
+                            N.RECE. = not due yet, as the customer ledger works it out); PAYABLE = a credit balance. TOTAL AMOUNT at the top = RECEIVABLE +
+                            N.RECEIVABLE - PAYABLE, as the old print. Code wise: 1.09, 1.10, ... 2.01 (each part of the code as a whole number).</p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- 6-7 Group balances -->
+    <template id="report_group_balances">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="w">
+                <t t-set="d" t-value="w.report_data()"/>
+                <t t-call="web.basic_layout">
+                    <t t-call="ei_daybook.ei_old_print_style"/>
+                    <div class="page ei-old" style="max-width:560px">
+                        <div t-foreach="d['groups']" t-as="g" class="blk">
+                            <p style="margin:6px 0 2px">DATE <t t-out="d['date']"/></p>
+                            <div class="gt">GROUP TOTAL <t t-out="g['group']"/>.00 <span style="margin-left:24px" t-out="w.plain(g['total'], 2)"/></div>
+                            <table>
+                                <colgroup><col style="width:14%"/><col style="width:50%"/><col style="width:18%"/><col style="width:18%"/></colgroup>
+                                <thead><tr><th style="text-align:left">CODE</th><th style="text-align:left">PNAM</th><th class="r">DEBT</th><th class="r">CRED</th></tr></thead>
+                                <tbody>
+                                    <tr t-foreach="g['rows']" t-as="r"><td t-out="r['code']"/><td t-out="r['name']"/>
+                                        <td class="r" t-out="w.plain(r['debit'])"/><td class="r" t-out="w.plain(r['credit'])"/></tr>
+                                    <tr t-if="not g['rows']"><td colspan="4" class="c"><t t-if="g['known']">No code of this group has a balance.</t><t t-else="">No code in group <t t-out="g['group']"/> in the code list.</t></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="note">Final balance of each code up to <t t-out="d['date']"/> (approved entries and sold DA coils), whole rupees; codes with no
+                            balance are left out. A code's group is the number before its dot, read as text (4.23 in group 4).</p>
+                        <p t-if="d['unsold']['count']" class="warn"><t t-out="d['unsold']['count']"/> coil(s) not sold yet (purchase value <t t-out="w.fmt(d['unsold']['value'])"/>) move no code until the
+                            stock code that holds them is confirmed.</p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- 11 Customer number of days -->
+    <template id="report_customer_days">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="w">
+                <t t-set="d" t-value="w.report_data()"/>
+                <t t-call="web.basic_layout">
+                    <t t-call="ei_daybook.ei_old_print_style"/>
+                    <div class="page ei-old" style="max-width:420px">
+                        <p class="t" style="font-weight:bold"><t t-out="d['name']"/> <t t-out="d['code']"/><br/><small>as of <t t-out="d['as_of']"/></small></p>
+                        <table>
+                            <thead><tr><th>DAYS</th><th>AMOUNT</th><th>COILS</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="d['rows']" t-as="r"><td class="r" t-out="r['days']"/><td class="r" t-out="w.fmt(r['amount'])"/><td class="r" t-out="r['coils']"/></tr>
+                                <tr t-if="d['opening']"><td>B/F</td><td class="r" t-out="w.fmt(d['opening'])"/><td/></tr>
+                                <tr t-if="d['other']"><td>OTHER</td><td class="r" t-out="w.fmt(d['other'])"/><td/></tr>
+                                <tr t-if="d['credit_left']"><td>CREDIT</td><td class="r" t-out="'(%s)' % w.fmt(d['credit_left'])"/><td/></tr>
+                                <tr class="tot"><td/><td class="r" t-out="w.fmt(d['total'])"/><td/></tr>
+                            </tbody>
+                        </table>
+                        <p t-if="d['reconciled']" class="note">The days add up to the code's balance, <t t-out="w.fmt(d['balance'])"/>.</p>
+                        <p t-else="" class="warn">The days add up to <t t-out="w.fmt(d['total'])"/> but the code's balance is <t t-out="w.fmt(d['balance'])"/>.</p>
+                        <p class="note">Money received pays the oldest amounts first (the balance brought forward, then the coils by date). DAYS = days from the
+                            sale to <t t-out="d['as_of']"/> (the ledger's M/DAYS, to be confirmed). B/F = balance brought forward still unpaid; OTHER = money paid
+                            out to the customer still unpaid; CREDIT = money received beyond everything owed.</p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- 12 Daily level summary -->
+    <template id="report_level_summary">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="w">
+                <t t-set="d" t-value="w.report_data()"/>
+                <t t-call="web.basic_layout">
+                    <t t-call="ei_daybook.ei_old_print_style"/>
+                    <div class="page ei-old" style="max-width:640px; font-family: Arial, sans-serif">
+                        <p style="margin:0 0 4px">Date <b t-out="d['date']"/>   Level <b t-out="d['start']"/> to <b t-out="d['end']"/></p>
+                        <table>
+                            <colgroup><col style="width:14%"/><col style="width:9%"/><col style="width:35%"/><col style="width:14%"/><col style="width:14%"/><col style="width:14%"/></colgroup>
+                            <thead><tr><th>Date</th><th>CODE</th><th>NAME</th><th>DEBIT</th><th>CREDIT</th><th>BALANCE</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="d['rows']" t-as="r"><td t-out="r['date']"/><td class="r" t-out="r['code']"/><td t-out="r['name']"/>
+                                    <td class="r" t-out="w.fmt(r['debit']) if r['debit'] else '-'"/><td class="r" t-out="w.fmt(r['credit']) if r['credit'] else '-'"/>
+                                    <td class="r" t-out="w.bracket(r['balance'])"/></tr>
+                                <tr class="tot"><td colspan="3"/><td class="r" t-out="w.fmt(d['debit'])"/><td class="r" t-out="w.fmt(d['credit'])"/>
+                                    <td class="r" t-out="w.bracket(d['balance'])"/></tr>
+                            </tbody>
+                        </table>
+                        <p class="note">The day's approved entries and sold DA coils of each code of groups <t t-out="d['start']"/> to <t t-out="d['end']"/>, whole rupees.
+                            BALANCE = DEBIT - CREDIT (a minus in brackets). A few groups together need not balance. Codes are printed as they are (5.30, not 5.3).
+                            <t t-if="w.safe_code_id">Cash in hand <t t-out="w.safe_code_id.legacy_code"/>: DEBIT = carried forward, CREDIT = brought forward, as the old summary.</t></p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- 2 DA / contract, segment wise -->
+    <template id="report_segment">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="w">
+                <t t-set="d" t-value="w.report_data()"/>
+                <t t-call="web.basic_layout">
+                    <t t-call="ei_daybook.ei_old_print_style"/>
+                    <div class="page ei-old">
+                        <div t-foreach="d['groups']" t-as="g" class="day">
+                            <p style="font-size:12px; font-weight:bold; margin:0 0 4px"><t t-out="d['by'].split(' (')[0].upper()"/> <t t-out="g['group']"/>
+                                <small style="font-weight:normal">(<t t-out="d['from']"/> to <t t-out="d['to']"/>)</small></p>
+                            <div t-foreach="g['blocks']" t-as="b" class="blk">
+                                <table>
+                                    <colgroup><col style="width:11%"/><col style="width:8%"/><col style="width:22%"/><col style="width:23%"/><col style="width:6%"/><col style="width:10%"/><col style="width:9%"/><col style="width:9%"/><col style="width:5%"/></colgroup>
+                                    <thead><tr><th style="text-align:left">DO</th><th style="text-align:left">DATE</th><th style="text-align:left">NAME</th><th style="text-align:left">ITEM</th>
+                                        <th class="r">QTY</th><th class="r">PU</th><th class="r">DE</th><th class="r">CR</th><th class="r">CODE</th></tr></thead>
+                                    <tbody>
+                                        <tr t-foreach="b['rows']" t-as="r"><td t-out="r['do']"/><td t-out="r['date']"/><td t-out="r['name']"/><td t-out="r['item']"/>
+                                            <td class="r" t-out="w.plain(r['qty'], 3)"/><td class="r" t-out="w.plain(r['pu'], 2)"/>
+                                            <td class="r" t-out="w.plain(r['de'], 2)"/><td class="r" t-out="w.plain(r['cr'], 2)"/><td class="r" t-out="r['code']"/></tr>
+                                    </tbody>
+                                </table>
+                                <p class="sum">CREDIT BALANCE <t t-out="w.plain(b['credit'])"/>   DEBIT BALANCE <t t-out="w.plain(b['debit'])"/>   DIFF. <t t-out="w.plain(b['diff'])"/><br/>
+                                    QUANTITY <t t-out="w.plain(b['qty'], 3)"/><br/>TOTAL INVOICE VALUE IS RUPEES <t t-out="w.plain(b['invoice'], 2)"/></p>
+                            </div>
+                            <p class="gt"><b><t t-out="g['group']"/>: <t t-out="len(g['blocks'])"/> DO(s), QUANTITY <t t-out="w.plain(g['qty'], 3)"/>, DEBIT <t t-out="w.plain(g['debit'])"/>,
+                                CREDIT <t t-out="w.plain(g['credit'])"/>, TOTAL INVOICE VALUE <t t-out="w.plain(g['invoice'], 2)"/></b></p>
+                        </div>
+                        <p class="note">Approved DA coils with a DA date from <t t-out="d['from']"/> to <t t-out="d['to']"/>, from every operator and place, put together
+                            by <t t-out="d['by']"/>. Per coil: the customer line (DE = sale), the purchase line (CR = purchase value), the P&amp;L line (CR a profit, DE a loss),
+                            whole rupees. QUANTITY counts each coil once. TOTAL INVOICE VALUE = the purchase value. A coil not sold yet has no customer line (DIFF is then not 0).
+                            What SEG 1, SEG 2 and SEG A mean is the segment typed on the coil; how they map is the client's to confirm.</p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

@@ -150,6 +150,7 @@
                         <table class="foot">
                             <tr><td>PAYMENT NOT DUE</td><td class="r" t-out="w.money(d['not_due'])"/></tr>
                             <tr><td>PAYMENT DUE</td><td class="r" t-out="w.money(d['due'])"/></tr>
+                            <tr t-if="d['advance']"><td>CREDIT BALANCE (ADVANCE)</td><td class="r" t-out="w.money(d['advance'])"/></tr>
                         </table>
                         <p class="note">Due as of <t t-out="d['as_of']"/>. Approved sales and approved day-book entries only; a corrected DA shows its correction.
                             <t t-if="d['whole_rupees']">Amounts in whole rupees, as the old ledger.</t> M/DAYS = days from the sale to <t t-out="d['as_of']"/> (to be confirmed).

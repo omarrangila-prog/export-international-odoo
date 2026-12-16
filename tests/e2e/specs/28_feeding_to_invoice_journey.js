@@ -119,7 +119,7 @@ module.exports = {
     m = s.mark();
     await p.goto(`${ctx.base}/odoo/action-ei_invoice_extensions.ei_intake_action/new`); await p.waitForSelector('.o_form_view', { timeout: 30000 });
     await m2o('partner_id', 'DEMO Parent Steel Mill', 'DEMO Parent Steel Mill'); await typeIn('invoice_number', `SUP-JRN-${stamp}`);
-    const dt = fld('invoice_date').locator('input'); await dt.click(); await dt.fill(new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })); await p.keyboard.press('Tab');
+    const dt = fld('invoice_date').locator('input'); await dt.click(); await dt.fill(new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })); await p.keyboard.press('Tab');
     await p.locator('.o_field_widget[name="line_ids"] .o_field_x2many_list_row_add a, .o_field_widget[name="line_ids"] .o_field_x2many_list_row_add button').first().click();
     const row = p.locator('.o_field_widget[name="line_ids"] .o_selected_row');
     await m2o('da_line_id', da, da, row); await typeIn('received_mtl', '2', row); await typeIn('unit_rate', '229500', row); await typeIn('hs_code', '7208.3990', row);

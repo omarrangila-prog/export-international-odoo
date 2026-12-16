@@ -69,7 +69,7 @@ module.exports = {
     await p.locator('.ei-fd-salesdate').fill('26/11/2026'); await p.locator('.ei-fd-salesdate').press('Tab'); await p.waitForTimeout(200);
     await p.locator('.ei-fd-term', { hasText: '10 days' }).click(); await p.waitForTimeout(200);
     const tenDays = await p.locator('.ei-fd-duedate').inputValue();
-    await p.locator('.ei-fd-duedate').fill('15/12/2026'); await p.locator('.ei-fd-segment').fill('A');
+    await p.locator('.ei-fd-duedate').fill('15/12/2027'); await p.locator('.ei-fd-segment').fill('A');
     await p.waitForTimeout(1500);
     const hint = await txt('.ei-fd-adjhint');
     ctx.check(tenDays === '06/12/2026' && /Mill 248,047\.80 − 2,000\.00 = sale 246,047\.80/.test(hint),
@@ -83,7 +83,7 @@ module.exports = {
     const da1 = await one('ei.da', [['name', '=', DA]], ['parent_partner_id', 'purchase_in_id', 'sold_out_id']);
     const l1 = lines[0] || {};
     ctx.check(lines.length === 1 && !l1.coil_no && l1.mtl === 5.67 && l1.material_desc === `DEMO LC 1.20X1219 PRIME ${stamp}` && l1.coil_grade === 'PRIME'
-      && l1.d1 === '5000' && l1.d2 === 'CN200' && !l1.gst_code && l1.sales_date === '2026-11-26' && l1.due_date === '2026-12-15' && l1.segment === 'A'
+      && l1.d1 === '5000' && l1.d2 === 'CN200' && !l1.gst_code && l1.sales_date === '2026-11-26' && l1.due_date === '2027-12-15' && l1.segment === 'A'
       && l1.sale_offset === -2000 && l1.sale_rate === 246047.8 && l1.purchase_rate === 245275.8,
       'EXI-015 / 011 / 014 saved with no coil number, every FoxPro field kept (description, grade, D-1, D-2, sales and due date, segment, LESS/ON; no GST code since 7 Dec)', JSON.stringify(l1));
     ctx.check(da1.parent_partner_id && da1.parent_partner_id[0] === mill && da1.purchase_in_id && /Rehman/.test((da1.sold_out_id || [])[1] || ''),
@@ -106,7 +106,7 @@ module.exports = {
     await p.locator('.ei-fd-table tbody tr').first().getByRole('button', { name: 'Edit' }).click(); await p.waitForSelector('#ei-fd-qty'); await p.waitForTimeout(800);
     const back = { desc: await p.locator('#ei-fd-desc').inputValue().catch(() => ''), due: await p.locator('.ei-fd-duedate').inputValue(), seg: await p.locator('.ei-fd-segment').inputValue(),
       off: await p.locator('.ei-fd-offset-in').inputValue() };
-    ctx.check(back.desc === `DEMO LC 1.20X1219 PRIME ${stamp}` && back.due === '15/12/2026' && back.seg === 'A' && back.off === '-2000',
+    ctx.check(back.desc === `DEMO LC 1.20X1219 PRIME ${stamp}` && back.due === '15/12/2027' && back.seg === 'A' && back.off === '-2000',
       'EXI-011 / 016 reopened: description, due date, segment and LESS/ON are as saved', JSON.stringify(back));
     await p.locator('.ei-fd-editor').getByRole('button', { name: 'Close', exact: true }).click(); await p.waitForTimeout(400);
     await s.clean('EXI-001..021 the feeding screens are clean (no console, page or server errors)', m0);
@@ -120,12 +120,12 @@ module.exports = {
     await chk.rpc('ei.approval.request', 'decide', [req.id, 'approve', 'Checked']).catch((e) => ctx.check(false, 'approver could approve', String(e)));
     const daA = await one('ei.da', [['id', '=', daS.id]], ['state', 'approved_by']);
     ctx.check(daS.state === 'under_review' && self && daA.state === 'approved', 'EXI-072 / 073 the maker cannot approve their own DA; a different person approves it', JSON.stringify({ daS, self, daA }));
-    // EXI-043 / 044: in the customer's ledger now; in Due Payments only from 15/12/2026
+    // EXI-043 / 044: in the customer's ledger now; in Due Payments only from 15/12/2027
     const due = await admin.rpc('ei.due.payment', 'search_read', [[['da_id', '=', daS.id]], ['status', 'outstanding', 'due_date']], { context: { tz: 'Asia/Karachi' } });
     const dueNow = await admin.rpc('ei.due.payment', 'search_count', [[['da_id', '=', daS.id], ['status', 'in', ['due_today', 'overdue']]]]);
     const ledger = await admin.rpc('ei.da.line', 'search_count', [[['da_id', '=', daS.id], ['state', '=', 'approved'], ['customer_id', '!=', false]]]);
     ctx.check(ledger === 2 && due.length === 2 && due.every((x) => x.status === 'not_due' && x.outstanding > 0) && dueNow === 0,
-      'EXI-043 / 044 approved: both sales are in the customer ledger; neither is in Due Payments before 15/12/2026', JSON.stringify({ ledger, due, dueNow }));
+      'EXI-043 / 044 approved: both sales are in the customer ledger; neither is in Due Payments before 15/12/2027', JSON.stringify({ ledger, due, dueNow }));
     await p.goto(`${ctx.base}/odoo/action-ei_daybook.ei_due_payment_action`); await p.waitForSelector('.o_list_view, .o_view_nocontent, .o_action', { timeout: 30000 }); await p.waitForTimeout(1200);
     await ctx.shot(p, '35_EXI044_due_payments_from_due_date_only');
 

@@ -232,6 +232,22 @@ class EiDaybookEntry(models.Model):
                     raise UserError(_("%(n)s already has the same date, amount and codes. If both are real, write why under "
                                       "'Why this is not a duplicate'.", n=twin.name))
 
+    @api.constrains('bank_line_id', 'amount', 'state')
+    def _check_bank_line(self):
+        """One statement line is one receipt (16 Dec 2026): it confirms one live entry of the same amount, and only money coming in."""
+        for r in self.filtered('bank_line_id'):
+            line = r.bank_line_id
+            if line.state in ('duplicate', 'rejected'):
+                raise UserError(_("Statement line of %(d)s is marked %(s)s; it cannot confirm a payment.", d=line.date, s=line.state))
+            if line.amount <= 0:
+                raise UserError(_("Statement line of %(d)s is a payment going out (%(a)s); an online receipt is money coming in.",
+                                  d=line.date, a=line.amount))
+            if round(line.amount, 2) != round(r.amount, 2):
+                raise UserError(_("The statement line amount %(b)s is not the entry amount %(e)s.", b=line.amount, e=r.amount))
+            twin = self.search([('id', '!=', r.id), ('bank_line_id', '=', line.id), ('state', 'not in', ('rejected', 'reversed'))], limit=1)
+            if twin and r.state not in ('rejected', 'reversed'):
+                raise UserError(_("That statement line already confirms %s. One bank line confirms one receipt.", twin.name))
+
     # ------------------------------------------------------------------ create / write / delete
     def _check_maker_role(self, kind):
         if self.env.su or self.env.context.get('ei_system'):

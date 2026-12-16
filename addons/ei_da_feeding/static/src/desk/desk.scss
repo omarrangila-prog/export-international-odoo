@@ -224,3 +224,29 @@
 .ei-fd-rename { margin-inline-start: 6px; }
 .ei-fd-ppinfo { margin: 6px 0 0; }
 .ei-fd .ei-fd-howfix { margin-top: 8px; font-size: 13.5px; summary { cursor: pointer; font-weight: 600; color: var(--ei-primary); } ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; } }
+
+/* 16 Dec 2026 (client screenshots of Method and rates / Codes): as clean as Online Feeding. One line of rate boxes of one width and
+   height (labels never wrap, so no box is pushed down), the +/- attached to its box, the "type the sale rate" tick beside the method
+   cards (kept in place under Direct, so nothing below moves), the three code selectors in one row, each 40 px tall. */
+.ei-fd {
+    .ei-fd-methodrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-bottom: 12px;
+        .ei-fd-methods { flex: 0 1 540px; margin-bottom: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .ei-fd-mpick { height: 100%; justify-content: flex-start; }
+    .ei-fd-saletyped { display: inline-flex; padding: 0; margin: 0; font-size: 13.5px; &.is-hidden { visibility: hidden; } }
+    .ei-fd-ratefields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 14px; align-items: start; min-height: 84px;
+        > .ei-fd-field { max-width: none; > span { display: block; height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 18px; small { line-height: inherit; } } }
+        > .ei-fd-field.is-wide { grid-column: 1 / -1; }
+        .ei-fd-qtyrow { align-items: stretch; .ei-fd-flip { height: 40px; min-width: 40px; padding: 0; } }
+        .ei-fd-hint { line-height: 16px; } }
+    .ei-fd-picks { margin-top: 0; }
+    .ei-fd-pick > button.ei-fd-btn, .ei-fd-picked { height: 40px; min-height: 40px; box-sizing: border-box; }
+    .ei-fd-pick > button.ei-fd-btn { justify-content: flex-start; text-align: start; padding: 0 12px; font-size: 14px; font-weight: 600; }
+    .ei-fd-picked { flex-wrap: nowrap; overflow: hidden; padding: 0 10px; }
+    .ei-fd-pickname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ei-fd-picked > .ei-fd-link, .ei-fd-picked > .ei-fd-chip { flex: none; }
+}
+@media (min-width: 1000px) { .ei-fd .ei-fd-picks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+    .ei-fd .ei-fd-ratefields { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+    .ei-fd .ei-fd-methodrow .ei-fd-methods { flex-basis: 100%; }
+}

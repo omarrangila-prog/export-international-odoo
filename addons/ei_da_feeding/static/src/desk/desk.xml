@@ -501,24 +501,30 @@
                                         <input class="ei-fd-in" t-att-value="l.size_note" t-on-input="(ev) => this.setLine('size_note', ev)"/></label>
                                     <h3 class="ei-fd-step">Method and rates</h3>
                                     <p t-if="this.fieldErr.method" class="ei-fd-ferr" t-out="this.fieldErr.method"/>
+                                    <div class="ei-fd-methodrow">
                                     <div class="ei-fd-methods" role="radiogroup" aria-label="Feeding method">
                                         <button t-foreach="this.picks" t-as="m" t-key="m.key" role="radio" t-att-aria-checked="l.method === m.key ? 'true' : 'false'"
                                                 t-att-class="'ei-fd-mpick' + (l.method === m.key ? ' is-on' : '') + (this.noFormula(m) ? ' is-off' : '')" t-att-disabled="this.noFormula(m)" t-att-title="m.why" t-on-click="() => this.pickMethod(m.key)">
                                             <b t-out="m.label"/><small t-out="this.noFormula(m) ? 'This mill has no rate formula yet (the accountant sets it). Use Direct.' : m.why"/>
                                         </button>
                                     </div>
-                                    <div t-if="l.method" class="ei-fd-fields">
+                                    <!-- 16 Dec 2026: the tick is an option of the method, beside the cards, not in the row of box labels; it keeps its
+                                         place (hidden) under Direct so nothing below moves when the method changes -->
+                                    <label t-if="l.method" t-att-class="'ei-fd-check ei-fd-saletyped' + (this.lineBasis === 'direct' ? ' is-hidden' : '')" t-att-aria-hidden="this.lineBasis === 'direct' ? 'true' : 'false'">
+                                        <input type="checkbox" t-att-checked="l.sale_typed" t-att-disabled="this.lineBasis === 'direct'" t-on-change="(ev) => this.setLine('sale_typed', ev)"/><span>Type the sale rate instead</span></label>
+                                    </div>
+                                    <div t-if="l.method" class="ei-fd-fields ei-fd-ratefields">
                                         <t t-if="this.lineBasis === 'direct'">
                                             <label class="ei-fd-field ei-fd-rate"><span>Purchase rate / MTL</span><input class="ei-fd-in is-num" inputmode="decimal" t-att-value="l.purchase_rate" t-on-input="(ev) => this.setLine('purchase_rate', ev)"/></label>
                                             <label class="ei-fd-field"><span>Sale rate / MTL</span><input class="ei-fd-in is-num" inputmode="decimal" t-att-value="l.sale_rate" t-on-input="(ev) => this.setLine('sale_rate', ev)"/></label>
                                         </t>
                                         <t t-else="">
                                             <label class="ei-fd-field ei-fd-rate"><span>Basic rate / MTL</span><input class="ei-fd-in is-num" inputmode="decimal" t-att-value="l.basic_rate" t-on-input="(ev) => this.setLine('basic_rate', ev)"/><em t-if="this.cl and this.cl.basic_rate and this.str(this.cl.basic_rate) !== this.str(l.basic_rate)" class="ei-fd-hint is-warn">Contract says <t t-out="this.fmt(this.cl.basic_rate)"/></em></label>
-                                            <label class="ei-fd-field ei-fd-check"><input type="checkbox" t-att-checked="l.sale_typed" t-on-change="(ev) => this.setLine('sale_typed', ev)"/><span>Type the sale rate instead</span></label>
-                                            <div t-if="!l.sale_typed" class="ei-fd-field ei-fd-adj"><span>LESS/ON rate <small class="ei-fd-muted">(sale = mill rate +/−, per MTL)</small></span>
+                                            <div t-if="!l.sale_typed" class="ei-fd-field ei-fd-adj" title="Sale rate = mill rate + or − this amount, per MTL"><span>LESS/ON rate / MTL <small class="ei-fd-muted">(±)</small></span>
                                                 <div class="ei-fd-qtyrow"><input class="ei-fd-in is-num ei-fd-offset-in" inputmode="decimal" t-att-value="l.sale_offset" t-on-input="(ev) => this.setLine('sale_offset', ev)" aria-label="Amount added to (+) or taken from (−) the mill rate"/>
                                                     <button type="button" class="ei-fd-btn is-sm ei-fd-flip" title="Change + / −" t-on-click="() => this.flipSign()">±</button></div>
-                                                <em t-if="this.state.preview and this.state.preview.ok and this.state.preview.mill_rate" class="ei-fd-hint ei-fd-adjhint">Mill <t t-out="this.fmt(this.state.preview.mill_rate)"/> <t t-out="this.toNum(this.state.preview.sale_offset) lt 0 ? '−' : '+'"/> <t t-out="this.fmt(Math.abs(this.toNum(this.state.preview.sale_offset)))"/> = sale <b t-out="this.fmt(this.state.preview.sale_rate)"/></em></div>
+                                                <em t-if="this.state.preview and this.state.preview.ok and this.state.preview.mill_rate" class="ei-fd-hint ei-fd-adjhint">Mill <t t-out="this.fmt(this.state.preview.mill_rate)"/> <t t-out="this.toNum(this.state.preview.sale_offset) lt 0 ? '−' : '+'"/> <t t-out="this.fmt(Math.abs(this.toNum(this.state.preview.sale_offset)))"/> = sale <b t-out="this.fmt(this.state.preview.sale_rate)"/></em>
+                                                <em t-else="" class="ei-fd-hint ei-fd-adjhint">Sale = mill rate ± this</em></div>
                                             <label t-else="" class="ei-fd-field"><span>Sale rate / MTL</span><input class="ei-fd-in is-num" inputmode="decimal" t-att-value="l.sale_rate" t-on-input="(ev) => this.setLine('sale_rate', ev)"/></label>
                                             <t t-if="this.lineBasis === 'commission'">
                                                 <label class="ei-fd-field"><span>Credit note on this coil <small class="ei-fd-muted">(optional)</small></span><input class="ei-fd-in is-num ei-fd-cn" inputmode="decimal" t-att-value="l.cn_amount" t-on-input="(ev) => this.setLine('cn_amount', ev)"/></label>
@@ -533,12 +539,12 @@
                                         <div t-foreach="this.codeFields" t-as="f" t-key="f" class="ei-fd-pick" t-att-data-f="f">
                                             <span class="ei-fd-picklabel" t-out="this.lookLabel(f)"/>
                                             <div t-if="f === 'customer' and d.sold_out and (!l.customer or l.customer.id === d.sold_out.id) and this.state.look.field !== f" class="ei-fd-picked is-inherited">
-                                                <span><t t-out="d.sold_out.name"/> <small class="ei-fd-muted">(from the DA)</small></span>
+                                                <span class="ei-fd-pickname" t-att-title="d.sold_out.name"><t t-out="d.sold_out.name"/> <small class="ei-fd-muted">(from the DA)</small></span>
                                                 <button class="ei-fd-link ei-fd-custchange" t-on-click="() => this.openLook(f)">Change for this coil</button>
                                             </div>
                                             <div t-elif="l[f]" class="ei-fd-picked">
-                                                <span t-if="f === 'customer'" t-out="l[f].name"/>
-                                                <span t-else=""><b class="ei-fd-num" t-out="l[f].code"/> <t t-out="l[f].name"/><small t-if="l[f].nick" class="ei-fd-muted"> (<t t-out="l[f].nick"/>)</small><span t-if="!l[f].verified" class="ei-fd-chip is-warn">not verified</span></span>
+                                                <span t-if="f === 'customer'" class="ei-fd-pickname" t-att-title="l[f].name" t-out="l[f].name"/>
+                                                <span t-else="" class="ei-fd-pickname" t-att-title="l[f].code + ' ' + l[f].name"><b class="ei-fd-num" t-out="l[f].code"/> <t t-out="l[f].name"/><small t-if="l[f].nick" class="ei-fd-muted"> (<t t-out="l[f].nick"/>)</small></span><span t-if="f !== 'customer' and !l[f].verified" class="ei-fd-chip is-warn">not verified</span>
                                                 <button class="ei-fd-link" t-on-click="() => this.openLook(f)">Change</button><button class="ei-fd-link" t-on-click="() => this.clearPick(f)">Clear</button>
                                             </div>
                                             <button t-elif="this.state.look.field !== f" class="ei-fd-btn is-sm is-ghost" t-on-click="() => this.openLook(f)">Choose <t t-out="this.lookWord(f)"/>… <small class="ei-fd-muted">(name or code)</small></button>

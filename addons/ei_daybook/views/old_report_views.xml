@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- The client's daily reports (16 Dec 2026): choose, then View on screen, Print (PDF), Excel or Print directly. -->
+    <menuitem id="menu_ei_old_reports" name="Daily reports (old format)" parent="ei_reports.menu_ei_reports" sequence="2" groups="ei_contract_da.group_ei_contract_staff,ei_contract_da.group_ei_contract_approver,ei_bank_operations.group_ei_bank_officer,ei_bank_operations.group_ei_bank_approver,ei_cashbook.group_ei_cash_clerk,ei_cashbook.group_ei_cash_approver,ei_legacy_master.group_ei_auditor,ei_management_dashboard.group_ei_management"/>
+    <menuitem id="menu_ei_old_order_request" name="Order request" parent="menu_ei_old_reports" action="ei_order_request_action" sequence="1"/>
+    <menuitem id="menu_ei_old_customer_ledger" name="Customer ledger" parent="menu_ei_old_reports" action="ei_customer_ledger_action" sequence="40"/>
+    <record id="ei_daily_cashbook_form" model="ir.ui.view">
+        <field name="name">ei.daily.cashbook.form</field>
+        <field name="model">ei.daily.cashbook</field>
+        <field name="arch" type="xml">
+            <form string="Daily cashbook">
+                <p class="text-muted">Choose the dates and Cashbook, Online or Combine (the cash book first, then online), then View on screen, Print or Excel.</p>
+                <group><group><field name="date_from"/><field name="date_to"/></group><group><field name="book" widget="radio"/><field name="safe_code_id" options="{'no_create': True}" placeholder="e.g. 5.01 SAFE"/></group></group>
+                <footer>
+                    <button name="action_preview" type="object" string="View on screen" class="btn-primary"/>
+                    <button name="action_print" type="object" string="Print (PDF)" class="btn-secondary"/>
+                    <button name="action_excel" type="object" string="Excel" class="btn-secondary"/>
+                    <button name="action_direct" type="object" string="Print directly" class="btn-secondary" title="Opens the print window"/>
+                    <button special="cancel" string="Close" class="btn-link"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="ei_daily_cashbook_action" model="ir.actions.act_window">
+        <field name="name">Daily cashbook</field>
+        <field name="res_model">ei.daily.cashbook</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="help" type="html"><p>Choose the dates and Cashbook, Online or Combine, then View on screen, Print, Excel or Print directly.</p></field>
+    </record>
+    <menuitem id="menu_ei_old_daily_cashbook" name="Daily cashbook" parent="menu_ei_old_reports" action="ei_daily_cashbook_action" sequence="10"/>
+    <record id="ei_receivables_form" model="ir.ui.view">
+        <field name="name">ei.receivables.report.form</field>
+        <field name="model">ei.receivables.report</field>
+        <field name="arch" type="xml">
+            <form string="Receivables">
+                <p class="text-muted">Name wise or Code wise: the same balances, in a different order.</p>
+                <group><group><field name="order" widget="radio"/></group><group><field name="date_to"/></group></group>
+                <footer>
+                    <button name="action_preview" type="object" string="View on screen" class="btn-primary"/>
+                    <button name="action_print" type="object" string="Print (PDF)" class="btn-secondary"/>
+                    <button name="action_excel" type="object" string="Excel" class="btn-secondary"/>
+                    <button name="action_direct" type="object" string="Print directly" class="btn-secondary" title="Opens the print window"/>
+                    <button special="cancel" string="Close" class="btn-link"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="ei_receivables_action" model="ir.actions.act_window">
+        <field name="name">Receivables</field>
+        <field name="res_model">ei.receivables.report</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="help" type="html"><p>Choose Name wise or Code wise and the date, then View on screen, Print, Excel or Print directly.</p></field>
+    </record>
+    <menuitem id="menu_ei_old_receivables" name="Receivables" parent="menu_ei_old_reports" action="ei_receivables_action" sequence="20"/>
+    <record id="ei_group_balances_form" model="ir.ui.view">
+        <field name="name">ei.group.balance.report.form</field>
+        <field name="model">ei.group.balance.report</field>
+        <field name="arch" type="xml">
+            <form string="Final balances of code groups">
+                <p class="text-muted">The final balance of every code of the groups, up to the date. Codes 4, 14 and 15 together; or 5 alone.</p>
+                <group><group><field name="date_to"/></group><group><field name="groups" placeholder="4, 14, 15"/></group></group>
+                <footer>
+                    <button name="action_preview" type="object" string="View on screen" class="btn-primary"/>
+                    <button name="action_print" type="object" string="Print (PDF)" class="btn-secondary"/>
+                    <button name="action_excel" type="object" string="Excel" class="btn-secondary"/>
+                    <button name="action_direct" type="object" string="Print directly" class="btn-secondary" title="Opens the print window"/>
+                    <button special="cancel" string="Close" class="btn-link"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="ei_group_balances_action" model="ir.actions.act_window">
+        <field name="name">Final balances of code groups</field>
+        <field name="res_model">ei.group.balance.report</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="help" type="html"><p>Type the code groups (e.g. 4, 14, 15) and the date, then View on screen, Print, Excel or Print directly.</p></field>
+    </record>
+    <menuitem id="menu_ei_old_group_balances" name="Final balances of code groups" parent="menu_ei_old_reports" action="ei_group_balances_action" sequence="30"/>
+    <record id="ei_level_summary_form" model="ir.ui.view">
+        <field name="name">ei.level.summary.report.form</field>
+        <field name="model">ei.level.summary.report</field>
+        <field name="arch" type="xml">
+            <form string="Daily level report summary">
+                <p class="text-muted">The day's debit, credit and balance of each code of the groups from Level start to Level end.</p>
+                <group><group><field name="date"/><field name="level_start"/><field name="level_end"/></group><group><field name="safe_code_id" options="{'no_create': True}" placeholder="e.g. 5.01 SAFE"/></group></group>
+                <footer>
+                    <button name="action_preview" type="object" string="View on screen" class="btn-primary"/>
+                    <button name="action_print" type="object" string="Print (PDF)" class="btn-secondary"/>
+                    <button name="action_excel" type="object" string="Excel" class="btn-secondary"/>
+                    <button name="action_direct" type="object" string="Print directly" class="btn-secondary" title="Opens the print window"/>
+                    <button special="cancel" string="Close" class="btn-link"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="ei_level_summary_action" model="ir.actions.act_window">
+        <field name="name">Daily level report summary</field>
+        <field name="res_model">ei.level.summary.report</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="help" type="html"><p>Choose the date and the first and last code group, then View on screen, Print, Excel or Print directly.</p></field>
+    </record>
+    <menuitem id="menu_ei_old_level_summary" name="Daily level report summary" parent="menu_ei_old_reports" action="ei_level_summary_action" sequence="60"/>
+    <record id="ei_customer_days_form" model="ir.ui.view">
+        <field name="name">ei.customer.days.report.form</field>
+        <field name="model">ei.customer.days.report</field>
+        <field name="arch" type="xml">
+            <form string="Customer number of days">
+                <p class="text-muted">A customer's unpaid coils grouped by their number of days; the days add up to the balance.</p>
+                <group><group><field name="code_id" options="{'no_create': True}" placeholder="Code or name, e.g. 1.42"/></group><group><field name="as_of"/></group></group>
+                <footer>
+                    <button name="action_preview" type="object" string="View on screen" class="btn-primary"/>
+                    <button name="action_print" type="object" string="Print (PDF)" class="btn-secondary"/>
+                    <button name="action_excel" type="object" string="Excel" class="btn-secondary"/>
+                    <button name="action_direct" type="object" string="Print directly" class="btn-secondary" title="Opens the print window"/>
+                    <button special="cancel" string="Close" class="btn-link"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="ei_customer_days_action" model="ir.actions.act_window">
+        <field name="name">Customer number of days</field>
+        <field name="res_model">ei.customer.days.report</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="help" type="html"><p>Choose a customer code and the date, then View on screen, Print, Excel or Print directly.</p></field>
+    </record>
+    <menuitem id="menu_ei_old_customer_days" name="Customer number of days" parent="menu_ei_old_reports" action="ei_customer_days_action" sequence="50"/>
+    <record id="ei_segment_form" model="ir.ui.view">
+        <field name="name">ei.segment.report.form</field>
+        <field name="model">ei.segment.report</field>
+        <field name="arch" type="xml">
+            <form string="DA / contract (DO wise, segment wise)">
+                <p class="text-muted">Every approved DO of the dates, from every operator, put together by segment or purchase code; each DO with its quantity and amounts.</p>
+                <group><group><field name="date_from"/><field name="date_to"/></group><group><field name="group_by" widget="radio"/><field name="segment"/><field name="trade_code_id" options="{'no_create': True}"/></group></group>
+                <footer>
+                    <button name="action_preview" type="object" string="View on screen" class="btn-primary"/>
+                    <button name="action_print" type="object" string="Print (PDF)" class="btn-secondary"/>
+                    <button name="action_excel" type="object" string="Excel" class="btn-secondary"/>
+                    <button name="action_direct" type="object" string="Print directly" class="btn-secondary" title="Opens the print window"/>
+                    <button special="cancel" string="Close" class="btn-link"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="ei_segment_action" model="ir.actions.act_window">
+        <field name="name">DA / contract (DO wise, segment wise)</field>
+        <field name="res_model">ei.segment.report</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="help" type="html"><p>Choose the dates and Segment or Purchase code, then View on screen, Print, Excel or Print directly.</p></field>
+    </record>
+    <menuitem id="menu_ei_old_segment" name="DA / contract (DO wise, segment wise)" parent="menu_ei_old_reports" action="ei_segment_action" sequence="15"/>
+    <record id="ei_group_balances_5_action" model="ir.actions.act_window">
+        <field name="name">Final balances of code 5</field>
+        <field name="res_model">ei.group.balance.report</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="context">{'default_groups': '5'}</field>
+        <field name="help" type="html"><p>Choose the date, then View on screen, Print, Excel or Print directly.</p></field>
+    </record>
+    <menuitem id="menu_ei_old_group5" name="Final balances of code 5" parent="menu_ei_old_reports" action="ei_group_balances_5_action" sequence="35"/>
+</odoo>

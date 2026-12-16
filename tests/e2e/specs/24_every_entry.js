@@ -120,7 +120,7 @@ module.exports = {
         await go('ei_invoice_extensions.ei_intake_action'); await newRec();
         await m2o('partner_id', `DEMO Entry Mill ${stamp}`); await typeIn('invoice_number', 'SUP-E-' + stamp);
         const dt = fld('invoice_date').locator('input'); await dt.click();
-        await dt.fill(new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })); await p.keyboard.press('Tab'); await p.waitForTimeout(400);
+        await dt.fill(new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })); await p.keyboard.press('Tab'); await p.waitForTimeout(400);
         await p.locator('.o_field_widget[name="line_ids"] .o_field_x2many_list_row_add a, .o_field_widget[name="line_ids"] .o_field_x2many_list_row_add button').first().click();
         const row = p.locator('.o_field_widget[name="line_ids"] .o_selected_row');
         await m2o('da_line_id', da, da, row); await typeIn('received_mtl', '4', row); await typeIn('unit_rate', '200000', row); await typeIn('hs_code', '7208.3990', row);
@@ -162,7 +162,7 @@ module.exports = {
         await m2o('journal_id', 'Cash'); await p.waitForTimeout(1200);
         await fld('date').locator('button, input').first().click(); await p.waitForTimeout(400);    // Odoo 20 shows a date as a button until clicked
         const dt = fld('date').locator('input').first();
-        await dt.fill(day.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', timeZone: 'UTC' })); await p.keyboard.press('Tab'); await p.waitForTimeout(500);
+        await dt.fill(day.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' })); await p.keyboard.press('Tab'); await p.waitForTimeout(500);
         await typeIn('counted_amount', '50000'); await p.keyboard.press('Tab'); await p.waitForTimeout(800);
         const diff = (await fld('now_difference').innerText()).trim();
         await save();

@@ -148,7 +148,8 @@ class Session {
 }
 
 // EI_BROWSER=firefox (or webkit) runs the same suite in another engine; Chromium is the default
-async function launch() { return playwright[process.env.EI_BROWSER || 'chromium'].launch(); }
+// EI_BROWSER_ARGS: extra browser flags, e.g. "--disable-gpu --disable-software-rasterizer" on a machine whose GPU process is slow to start
+async function launch() { return playwright[process.env.EI_BROWSER || 'chromium'].launch({ args: (process.env.EI_BROWSER_ARGS || '').split(' ').filter(Boolean) }); }
 // A small but VALID one-page PDF (correct cross-reference table), standing in for a scanned paper. Odoo draws the first page of every
 // attached PDF; a few bytes that only claim to be a PDF make that drawing fail (HTTP 415), which the browser rightly logs as an error.
 function synthPdf(text = 'TRAINING ONLY - synthetic paper') {
