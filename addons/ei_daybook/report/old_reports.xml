@@ -107,7 +107,7 @@
                                 <thead><tr><th>DATE</th><th>A/C NAME</th><th>D E S C R I P T I O N   W I T H   C O D E</th><th>CODE</th><th>CREDIT AMT</th><th>DEBIT AMT</th></tr></thead>
                                 <tbody>
                                     <tr t-foreach="day['rows']" t-as="r">
-                                        <td t-out="r['date']"/><td t-out="r['name']"/>
+                                        <td style="white-space:nowrap" t-out="r['date']"/><td t-out="r['name']"/>
                                         <td><t t-out="r['desc']"/><t t-if="r['more']"><br/><t t-out="r['more']"/></t></td>
                                         <td class="r" t-out="r['code']"/>
                                         <td class="r" t-out="w.plain(r['credit'], 2)"/><td class="r" t-out="w.plain(r['debit'], 2)"/></tr>
@@ -236,7 +236,7 @@
                             <colgroup><col style="width:14%"/><col style="width:9%"/><col style="width:35%"/><col style="width:14%"/><col style="width:14%"/><col style="width:14%"/></colgroup>
                             <thead><tr><th>Date</th><th>CODE</th><th>NAME</th><th>DEBIT</th><th>CREDIT</th><th>BALANCE</th></tr></thead>
                             <tbody>
-                                <tr t-foreach="d['rows']" t-as="r"><td t-out="r['date']"/><td class="r" t-out="r['code']"/><td t-out="r['name']"/>
+                                <tr t-foreach="d['rows']" t-as="r"><td style="white-space:nowrap" t-out="r['date']"/><td class="r" t-out="r['code']"/><td t-out="r['name']"/>
                                     <td class="r" t-out="w.fmt(r['debit']) if r['debit'] else '-'"/><td class="r" t-out="w.fmt(r['credit']) if r['credit'] else '-'"/>
                                     <td class="r" t-out="w.bracket(r['balance'])"/></tr>
                                 <tr class="tot"><td colspan="3"/><td class="r" t-out="w.fmt(d['debit'])"/><td class="r" t-out="w.fmt(d['credit'])"/>
@@ -265,11 +265,11 @@
                                 <small style="font-weight:normal">(<t t-out="d['from']"/> to <t t-out="d['to']"/>)</small></p>
                             <div t-foreach="g['blocks']" t-as="b" class="blk">
                                 <table>
-                                    <colgroup><col style="width:11%"/><col style="width:8%"/><col style="width:22%"/><col style="width:23%"/><col style="width:6%"/><col style="width:10%"/><col style="width:9%"/><col style="width:9%"/><col style="width:5%"/></colgroup>
+                                    <colgroup><col style="width:12%"/><col style="width:9.5%"/><col style="width:20%"/><col style="width:19.5%"/><col style="width:6%"/><col style="width:9.5%"/><col style="width:8.5%"/><col style="width:8.5%"/><col style="width:6.5%"/></colgroup>
                                     <thead><tr><th style="text-align:left">DO</th><th style="text-align:left">DATE</th><th style="text-align:left">NAME</th><th style="text-align:left">ITEM</th>
                                         <th class="r">QTY</th><th class="r">PU</th><th class="r">DE</th><th class="r">CR</th><th class="r">CODE</th></tr></thead>
                                     <tbody>
-                                        <tr t-foreach="b['rows']" t-as="r"><td t-out="r['do']"/><td t-out="r['date']"/><td t-out="r['name']"/><td t-out="r['item']"/>
+                                        <tr t-foreach="b['rows']" t-as="r"><td t-out="r['do']"/><td style="white-space:nowrap" t-out="r['date']"/><td t-out="r['name']"/><td t-out="r['item']"/>
                                             <td class="r" t-out="w.plain(r['qty'], 3)"/><td class="r" t-out="w.plain(r['pu'], 2)"/>
                                             <td class="r" t-out="w.plain(r['de'], 2)"/><td class="r" t-out="w.plain(r['cr'], 2)"/><td class="r" t-out="r['code']"/></tr>
                                     </tbody>
