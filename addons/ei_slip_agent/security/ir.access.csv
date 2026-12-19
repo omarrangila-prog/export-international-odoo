@@ -1,0 +1,4 @@
+id,name,model_id,group_id/id,operation,domain
+access_ei_slip_bank_officer,payment slip bank officer,ei.payment.slip,ei_bank_operations.group_ei_bank_officer,cru,
+access_ei_slip_bank_approver,payment slip bank approver,ei.payment.slip,ei_bank_operations.group_ei_bank_approver,r,
+access_ei_slip_auditor,payment slip auditor,ei.payment.slip,ei_legacy_master.group_ei_auditor,r,

@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="ei_payment_slip_form" model="ir.ui.view">
+        <field name="name">ei.payment.slip.form</field>
+        <field name="model">ei.payment.slip</field>
+        <field name="arch" type="xml">
+            <form string="Payment slip">
+                <header>
+                    <button name="action_read" type="object" string="Read the slip" invisible="state not in ('new', 'needs_person', 'read')"/>
+                    <button name="action_prepare" type="object" string="Prepare the entry" class="btn-primary"
+                            invisible="state not in ('new', 'read', 'needs_person', 'prepared')"/>
+                    <button name="action_yes" type="object" string="Yes, send this entry" class="btn-primary" invisible="state != 'prepared'"
+                            confirm="Send the prepared Online Feeding entry? Check the amount, date, customer code and bank code first."/>
+                    <button name="action_reject" type="object" string="Not a payment / reject" invisible="state in ('sent', 'rejected')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="new,read,prepared,sent"/>
+                </header>
+                <sheet>
+                    <div class="oe_title"><h1><field name="name"/></h1></div>
+                    <div class="alert alert-warning" role="alert" invisible="not duplicate_note">Possible duplicate: <field name="duplicate_note"/></div>
+                    <div class="alert alert-info" role="status" invisible="not read_note">Check: <field name="read_note"/></div>
+                    <group>
+                        <group string="The slip">
+                            <field name="image" widget="image" options="{'size': [0, 520]}" readonly="state in ('sent', 'rejected')"/>
+                        </group>
+                        <group string="What is on it">
+                            <field name="amount" readonly="state in ('sent', 'rejected')"/>
+                            <field name="slip_date" readonly="state in ('sent', 'rejected')"/>
+                            <field name="reference" readonly="state in ('sent', 'rejected')"/>
+                            <field name="bank_name" readonly="state in ('sent', 'rejected')"/>
+                            <field name="payer_name" readonly="state in ('sent', 'rejected')"/>
+                            <field name="payer_account" readonly="state in ('sent', 'rejected')"/>
+                            <field name="receiver_account" readonly="state in ('sent', 'rejected')"/>
+                            <field name="read_by"/>
+                        </group>
+                        <group string="The entry">
+                            <field name="credit_code_id" readonly="state in ('sent', 'rejected')"/>
+                            <field name="debit_code_id" readonly="state in ('sent', 'rejected')"/>
+                            <field name="match_note" invisible="not match_note"/>
+                            <field name="entry_id" invisible="not entry_id"/>
+                            <field name="entry_state" invisible="not entry_id"/>
+                            <field name="reject_reason" invisible="not reject_reason"/>
+                        </group>
+                        <group string="Where it came from">
+                            <field name="source"/>
+                            <field name="sender_phone" readonly="source == 'whatsapp' or state in ('sent', 'rejected')"/>
+                            <field name="sender_name" invisible="not sender_name"/>
+                            <field name="message_text" invisible="not message_text"/>
+                            <field name="received_at"/>
+                        </group>
+                    </group>
+                    <p class="text-muted">Nothing is posted by itself: Yes sends the prepared entry, and the day book's own approval still applies.</p>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="ei_payment_slip_list" model="ir.ui.view">
+        <field name="name">ei.payment.slip.list</field>
+        <field name="model">ei.payment.slip</field>
+        <field name="arch" type="xml">
+            <list decoration-warning="state == 'needs_person'" decoration-info="state == 'read'" decoration-muted="state in ('sent', 'rejected')">
+                <field name="name"/>
+                <field name="received_at"/>
+                <field name="source"/>
+                <field name="sender_phone"/>
+                <field name="amount" sum="Total"/>
+                <field name="slip_date"/>
+                <field name="reference"/>
+                <field name="credit_code_id"/>
+                <field name="debit_code_id"/>
+                <field name="entry_id"/>
+                <field name="state"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="ei_payment_slip_search" model="ir.ui.view">
+        <field name="name">ei.payment.slip.search</field>
+        <field name="model">ei.payment.slip</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="reference"/>
+                <field name="sender_phone"/>
+                <field name="credit_code_id"/>
+                <filter name="todo" string="To check" domain="[('state', 'in', ('new', 'read', 'needs_person', 'prepared'))]"/>
+                <filter name="person" string="A person must read it" domain="[('state', '=', 'needs_person')]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="ei_payment_slip_action" model="ir.actions.act_window">
+        <field name="name">Payment slips</field>
+        <field name="res_model">ei.payment.slip</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="ei_payment_slip_search"/>
+        <field name="context">{'search_default_todo': 1}</field>
+        <field name="help" type="html"><p class="o_view_nocontent_smiling_face">No payment slip to check</p>
+            <p>Slips sent to the company's WhatsApp number appear here. Press New to upload one: it is read, the codes are proposed, and the
+               entry is prepared as a draft. You check it and press Yes.</p></field>
+    </record>
+
+    <menuitem id="menu_ei_payment_slips" name="Payment slips (WhatsApp)" parent="ei_daybook.menu_ei_top_entries" action="ei_payment_slip_action"
+              sequence="6" groups="ei_bank_operations.group_ei_bank_officer,ei_bank_operations.group_ei_bank_approver,ei_legacy_master.group_ei_auditor"/>
+
+    <record id="ei_legacy_code_form_wa" model="ir.ui.view">
+        <field name="name">ei.legacy.code.form.wa</field>
+        <field name="model">ei.legacy.code</field>
+        <field name="inherit_id" ref="ei_legacy_master.ei_legacy_code_form"/>
+        <field name="arch" type="xml">
+            <field name="approved_target_type" position="after">
+                <field name="wa_phones" invisible="source_sheet_key != 'CUSTOMER'"/>
+            </field>
+        </field>
+    </record>
+</odoo>

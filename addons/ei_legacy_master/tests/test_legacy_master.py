@@ -123,3 +123,33 @@ class TestLegacyMaster(TransactionCase):
         self.assertEqual(self.Code.with_user(user).search_count([]), 639)
         self.assertEqual(set(self.Code.with_user(user).search([]).mapped('company_id')), {other})
         self.assertEqual(set(self.Code.with_user(self.auditor).search([]).mapped('company_id')), {self.env.company})
+
+    def test_08_updated_code_list_19dec(self):
+        """The client's UPDATED CODE LIST: the first list plus new codes (some in groups no first sheet holds, kept on
+        NOT CLASSIFIED) and one renamed code. New codes are created, the rename is applied, nothing else changes."""
+        from odoo.addons.ei_legacy_master.hooks import apply_renames
+        from odoo.addons.ei_legacy_master.models import parsing
+        text = source_bytes().decode('utf-8-sig').replace('SALES SUSPENSE A/C', 'SALES SUSPENSE ACCOUNT')
+        extra = []
+        add = {k: v - parsing.EXPECTED_COUNTS.get(k, 0) for k, v in parsing.UPDATED_19DEC.items()}
+        n = 0
+        for sheet, count in add.items():
+            for i in range(count):
+                n += 1
+                extra.append('%s,%d,%d.%02d,NEW CODE %d,,unverified' % (sheet, 900 + n, 60 + n // 100, n % 100, n))
+        data = (text.rstrip('\n') + '\n' + '\n'.join(extra) + '\n').encode()
+        res = parsing.parse_csv(data)
+        self.assertEqual(res.errors, [])
+        self.assertEqual(res.expected, parsing.UPDATED_19DEC)
+        b = self.env['ei.import.batch'].import_file('updated.csv', data)
+        self.assertEqual(b.state, 'imported', b.error_log)
+        self.assertEqual((b.total_created, b.total_changed, b.total_unchanged, b.total_expected), (117, 1, 638, 756))
+        self.assertEqual(self.Code.search_count([]), 756)
+        self.assertEqual(self.Code.search_count([('source_sheet_key', '=', 'NOT CLASSIFIED')]), 68)
+        self.assertEqual(apply_renames(self.env, b), ['4.19'])
+        self.assertEqual(self.code('4.19').original_name, 'SALES SUSPENSE ACCOUNT')
+        new = self.Code.search([('batch_id', '=', b.id)])
+        self.assertEqual(set(new.mapped('verification_status')) - {'proposed', 'needs_review', 'unverified'}, set())
+        # a list that matches neither known shape still fails as a whole
+        bad = parsing.parse_csv((text.rstrip('\n') + '\n' + '\n'.join(extra[:5]) + '\n').encode())
+        self.assertTrue(any('expected' in e for e in bad.errors))

@@ -270,14 +270,27 @@ class TestDec16(TransactionCase):
         W = self.env['ei.customer.days.report'].with_user(self.maker)
         w = W.create({'code_id': self.c_a.id, 'as_of': '2026-12-09'})
         d = w.report_data()
-        self.assertEqual([(r['days'], r['amount']) for r in d['rows']], [(24, 130000), (9, 210000), (2, 105000)])
-        self.assertEqual((d['total'], d['balance'], d['reconciled']), (445000, 445000, True))
-        self.assertIn('24', self.html('ei_daybook.report_customer_days', w))
+        # cash deals (no due date): all due; days from the feeding date as day 1
+        self.assertEqual([(r['deal'], r['days'], r['amount']) for r in d['rows']], [('CASH', 25, 130000), ('CASH', 10, 210000), ('CASH', 3, 105000)])
+        self.assertEqual((d['due'], d['not_due'], d['balance'], d['reconciled']), (445000, 0, 445000, True))
+        self.assertIn('PAYMENT DUE', self.html('ei_daybook.report_customer_days', w))
         self.assertIn('130000', self.xlsx_text(w.action_excel()))
         # received more than owed: a credit, never spread over the days
         self.entry('online', '2026-12-09', 1000000, self.c_a, self.c_bank)
         d2 = W.create({'code_id': self.c_a.id, 'as_of': '2026-12-09'}).report_data()
         self.assertEqual((d2['rows'], d2['credit_left'], d2['total'], d2['reconciled']), ([], 555000, -555000, True))
+
+    def test_07b_customer_days_40d_deal(self):
+        """The client's example (SOHAIL GUJRANWALA, 19 Dec 2026), on synthetic figures: 40D coils; what is owed sits on the newest coils;
+        those not due yet are PAYMENT NOT DUE; the due part is grouped by deal and days (day 1 = feeding date)."""
+        for day, kg in (('2026-10-13', '2000'), ('2026-10-14', '1000'), ('2026-12-01', '1000')):
+            d = self.da('SYN-40D-%s' % day, day)
+            self.coil(d, kg, '200000', '210000', cust=self.c_c, sales_date=day, pay_term_days=40)
+            self.confirm(d)
+        self.entry('online', '2026-11-01', 100000, self.c_c, self.c_bank)          # pays part of the oldest coil (13/10, 420,000)
+        d = self.env['ei.customer.days.report'].with_user(self.maker).create({'code_id': self.c_c.id, 'as_of': '2026-12-19'}).report_data()
+        self.assertEqual([(r['deal'], r['days'], r['amount']) for r in d['rows']], [('40D', 68, 320000), ('40D', 67, 210000)])
+        self.assertEqual((d['due'], d['not_due'], d['balance'], d['reconciled']), (530000, 210000, 740000, True))
 
     # ------------------------------------------------------------------ 2 DA segment report
     def test_08_segment_report(self):

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="seq_ei_payment_slip" model="ir.sequence">
+        <field name="name">Payment slip</field>
+        <field name="code">ei.payment.slip</field>
+        <field name="prefix">SLIP/%(year)s/</field>
+        <field name="padding">5</field>
+        <field name="company_id" eval="False"/>
+    </record>
+    <!-- slips that came in on WhatsApp are read here, never inside the webhook (WhatsApp wants its answer at once) -->
+    <record id="cron_read_slips" model="ir.cron">
+        <field name="name">Payment slips: read the new ones</field>
+        <field name="model_id" ref="model_ei_payment_slip"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_read_new()</field>
+        <field name="interval_number">5</field>
+        <field name="interval_type">minutes</field>
+        <field name="active" eval="True"/>
+    </record>
+</odoo>

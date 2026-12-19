@@ -22,7 +22,7 @@ class EiDuePayment(models.Model):
     _order = 'due_date, id'
     _rec_name = 'line_ref'
     # a search here first writes what is still pending on the tables the view reads
-    _depends = {'ei.da.line': ['da_id', 'customer_code_id', 'customer_id', 'sale_amount', 'sales_date', 'due_date', 'pay_term_days', 'coil_no',
+    _depends = {'ei.legacy.code': ['is_stock'], 'ei.da.line': ['da_id', 'customer_code_id', 'customer_id', 'sale_amount', 'sales_date', 'due_date', 'pay_term_days', 'coil_no',
                                'currency_id'],
                 'ei.da': ['state', 'date', 'name', 'company_id'],
                 'ei.daybook.entry': ['state', 'kind', 'amount', 'credit_code_id', 'debit_code_id', 'company_id', 'date']}
@@ -63,7 +63,9 @@ class EiDuePayment(models.Model):
                        SUM(COALESCE(l.sale_amount, 0)) OVER (PARTITION BY d.company_id, l.customer_code_id
                            ORDER BY COALESCE(l.due_date, l.sales_date, d.date), l.id) AS upto
                   FROM ei_da_line l JOIN ei_da d ON d.id = l.da_id
+                  JOIN ei_legacy_code sc ON sc.id = l.customer_code_id
                  WHERE d.state IN ('approved', 'fulfilled', 'closed') AND l.customer_code_id IS NOT NULL AND COALESCE(l.sale_amount, 0) > 0
+                   AND NOT COALESCE(sc.is_stock, FALSE)          -- a coil put into the company's own stock is owed by nobody
             ), paid AS (
                 SELECT company_id, code_id,
                        SUM(CASE WHEN NOT is_opening THEN credit ELSE 0 END) - SUM(CASE WHEN NOT is_opening THEN debit ELSE 0 END)

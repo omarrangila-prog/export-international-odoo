@@ -37,7 +37,8 @@ class EiDaybookDesk(models.AbstractModel):
         if day:
             dom.append(('date', '=', day))
         rows = E.search(dom, order='date desc, id desc', limit=80)
-        return {'rows': [self._row(e) for e in rows], 'can_create': E.has_access('create'),
+        safe = E._safe_code() if kind == 'cash' else self.env['ei.legacy.code']
+        return {'rows': [self._row(e) for e in rows], 'can_create': E.has_access('create'), 'safe': self._code(safe),
                 'total': sum(rows.filtered(lambda e: e.state != 'rejected').mapped('amount'))}
 
     @api.model
@@ -95,6 +96,7 @@ class EiDaybookDesk(models.AbstractModel):
             e.write(v)
         else:
             e = E.create(v)
+        e._fill_safe()                                # single-entry cash book: the other side is the SAFE (client, 19 Dec 2026)
         if submit:
             e.action_submit()
         return {'entry': self._row(e), 'list': self.desk_list(kind)}

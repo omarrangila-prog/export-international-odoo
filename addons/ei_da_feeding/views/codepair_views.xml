@@ -62,4 +62,15 @@
             approve it. Only approved pairs are used to warn on the feeding screen; codes used on coils appear here to confirm.</p></field>
     </record>
     <menuitem id="menu_ei_code_pair" name="Code pairs (purchase + P&amp;L)" parent="ei_contract_da.menu_ei_contracts" action="ei_code_pair_action" sequence="31"/>
+    <!-- stock codes (reports 8-9, 17 Dec 2026): a purchase code that holds the company's own stock -->
+    <record id="ei_legacy_code_form_stock" model="ir.ui.view">
+        <field name="name">ei.legacy.code.form.stock</field>
+        <field name="model">ei.legacy.code</field>
+        <field name="inherit_id" ref="ei_legacy_master.ei_legacy_code_form"/>
+        <field name="arch" type="xml">
+            <field name="approved_target_type" position="after">
+                <field name="is_stock" invisible="source_sheet_key != 'FOR PURCHASE'"/>
+            </field>
+        </field>
+    </record>
 </odoo>

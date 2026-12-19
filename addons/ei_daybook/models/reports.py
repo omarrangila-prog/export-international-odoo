@@ -97,7 +97,8 @@ class EiOrderRequest(models.TransientModel):
 
     def _lines(self):
         self.ensure_one()
-        dom = [('da_id.date', '=', self.date), ('da_id.state', 'in', LIVE_DA), ('feeding_method', '!=', False)]
+        # a coil sold from the company's own stock is not bought from the mill: it is not on the mill's order request
+        dom = [('da_id.date', '=', self.date), ('da_id.state', 'in', LIVE_DA), ('feeding_method', '!=', False), ('from_stock_line_id', '=', False)]
         if self.supplier_id:
             dom.append(('da_id.parent_partner_id', '=', self.supplier_id.id))
         if self.purchaser_id:

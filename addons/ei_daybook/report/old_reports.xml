@@ -56,6 +56,15 @@
         <field name="name">Daily level summary (screen)</field><field name="model">ei.level.summary.report</field><field name="report_type">qweb-html</field>
         <field name="report_name">ei_daybook.report_level_summary</field>
     </record>
+    <record id="action_report_stock" model="ir.actions.report">
+        <field name="name">Stock</field><field name="model">ei.stock.report</field><field name="report_type">qweb-pdf</field>
+        <field name="report_name">ei_daybook.report_stock</field><field name="paperformat_id" ref="paperformat_ei_portrait"/>
+        <field name="print_report_name">'Stock %s %s' % (object.stock_code_id.legacy_code, object.as_of)</field>
+    </record>
+    <record id="action_report_stock_html" model="ir.actions.report">
+        <field name="name">Stock (screen)</field><field name="model">ei.stock.report</field><field name="report_type">qweb-html</field>
+        <field name="report_name">ei_daybook.report_stock</field>
+    </record>
     <record id="action_report_segment" model="ir.actions.report">
         <field name="name">DA / contract (segment wise)</field><field name="model">ei.segment.report</field><field name="report_type">qweb-pdf</field>
         <field name="report_name">ei_daybook.report_segment</field><field name="paperformat_id" ref="paperformat_ei_landscape"/>
@@ -203,20 +212,21 @@
                     <div class="page ei-old" style="max-width:420px">
                         <p class="t" style="font-weight:bold"><t t-out="d['name']"/> <t t-out="d['code']"/><br/><small>as of <t t-out="d['as_of']"/></small></p>
                         <table>
-                            <thead><tr><th>DAYS</th><th>AMOUNT</th><th>COILS</th></tr></thead>
+                            <thead><tr><th>DEAL</th><th>DAYS</th><th>AMOUNT</th></tr></thead>
                             <tbody>
-                                <tr t-foreach="d['rows']" t-as="r"><td class="r" t-out="r['days']"/><td class="r" t-out="w.fmt(r['amount'])"/><td class="r" t-out="r['coils']"/></tr>
-                                <tr t-if="d['opening']"><td>B/F</td><td class="r" t-out="w.fmt(d['opening'])"/><td/></tr>
-                                <tr t-if="d['other']"><td>OTHER</td><td class="r" t-out="w.fmt(d['other'])"/><td/></tr>
-                                <tr t-if="d['credit_left']"><td>CREDIT</td><td class="r" t-out="'(%s)' % w.fmt(d['credit_left'])"/><td/></tr>
-                                <tr class="tot"><td/><td class="r" t-out="w.fmt(d['total'])"/><td/></tr>
+                                <tr t-foreach="d['rows']" t-as="r"><td t-out="r['deal']"/><td class="r" t-out="r['days']"/><td class="r" t-out="w.fmt(r['amount'])"/></tr>
+                                <tr t-if="d['opening']"><td>B/F</td><td/><td class="r" t-out="w.fmt(d['opening'])"/></tr>
+                                <tr t-if="d['other']"><td>OTHER</td><td/><td class="r" t-out="w.fmt(d['other'])"/></tr>
+                                <tr t-if="d['credit_left']"><td>CREDIT</td><td/><td class="r" t-out="'(%s)' % w.fmt(d['credit_left'])"/></tr>
+                                <tr class="tot"><td/><td/><td class="r" t-out="w.fmt(d['due'])"/></tr>
                             </tbody>
                         </table>
-                        <p t-if="d['reconciled']" class="note">The days add up to the code's balance, <t t-out="w.fmt(d['balance'])"/>.</p>
-                        <p t-else="" class="warn">The days add up to <t t-out="w.fmt(d['total'])"/> but the code's balance is <t t-out="w.fmt(d['balance'])"/>.</p>
-                        <p class="note">Money received pays the oldest amounts first (the balance brought forward, then the coils by date). DAYS = days from the
-                            sale to <t t-out="d['as_of']"/> (the ledger's M/DAYS, to be confirmed). B/F = balance brought forward still unpaid; OTHER = money paid
-                            out to the customer still unpaid; CREDIT = money received beyond everything owed.</p>
+                        <p class="sum" style="text-align:right">PAYMENT NOT DUE <t t-out="w.fmt(d['not_due'])"/><br/>PAYMENT DUE <t t-out="w.fmt(d['due'])"/></p>
+                        <p t-if="d['reconciled']" class="note">PAYMENT DUE + PAYMENT NOT DUE = the code's balance, <t t-out="w.fmt(d['balance'])"/>.</p>
+                        <p t-else="" class="warn">PAYMENT DUE + NOT DUE = <t t-out="w.fmt(d['due'] + d['not_due'])"/> but the code's balance is <t t-out="w.fmt(d['balance'])"/>.</p>
+                        <p class="note">Money received pays the oldest amounts first, so what is owed sits on the newest coils. A coil whose due date is after
+                            <t t-out="d['as_of']"/> is not due yet. DAYS = from the feeding date as day 1 to <t t-out="d['as_of']"/>; DEAL = the coil's payment term.
+                            B/F = balance brought forward still unpaid; OTHER = money paid out to the customer still unpaid; CREDIT = received beyond everything owed.</p>
                     </div>
                 </t>
             </t>
@@ -284,6 +294,42 @@
                             by <t t-out="d['by']"/>. Per coil: the customer line (DE = sale), the purchase line (CR = purchase value), the P&amp;L line (CR a profit, DE a loss),
                             whole rupees. QUANTITY counts each coil once. TOTAL INVOICE VALUE = the purchase value. A coil not sold yet has no customer line (DIFF is then not 0).
                             What SEG 1, SEG 2 and SEG A mean is the segment typed on the coil; how they map is the client's to confirm.</p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- 8-9 Stock (Aisha / ISL / Bhatti Cutter): the old stock sheet, one line per coil still in stock -->
+    <template id="report_stock">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="w">
+                <t t-set="d" t-value="w.report_data()"/>
+                <t t-call="web.basic_layout">
+                    <t t-call="ei_daybook.ei_old_print_style"/>
+                    <div class="page ei-old">
+                        <p style="font-size:12px; font-weight:bold; margin:0 0 2px"><t t-out="d['name']"/> <span style="margin-left:3em" t-out="d['code']"/></p>
+                        <p style="margin:0 0 4px">TO <t t-out="d['as_of']"/></p>
+                        <table>
+                            <colgroup><col style="width:9%"/><col style="width:33%"/><col style="width:7%"/><col style="width:10%"/><col style="width:6%"/>
+                                <col style="width:10%"/><col style="width:9%"/><col style="width:3%"/><col style="width:11%"/><col style="width:9%"/></colgroup>
+                            <thead><tr><th style="text-align:left">DATE</th><th style="text-align:left">DESCRIPTION</th><th class="r">QTY</th><th class="r">RATE</th>
+                                <th class="r">M/DAYS</th><th class="r">DEBIT</th><th class="r">CREDIT</th><th>DC</th><th class="r">BAL.AMOUNT</th><th>LIFTING DT</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="d['rows']" t-as="r" t-att-style="'color:#444' if r.get('out') else None">
+                                    <td style="white-space:nowrap" t-out="r['date']"/><td t-out="r['desc'] + ((' (' + r['coil'] + ')') if r['coil'] and not r.get('out') else '')"/>
+                                    <td class="r" t-out="w.plain(abs(r['qty']), 3)"/><td class="r" t-out="w.plain(r['rate'], 1)"/><td class="r" t-out="r['days'] if not r.get('out') else ''"/>
+                                    <td class="r" t-out="w.plain(r['debit'])"/><td class="r" t-out="w.plain(r['credit'])"/><td t-out="'DR' if r['balance'] &gt;= 0 else 'CR'"/>
+                                    <td class="r" t-out="w.plain(abs(r['balance']))"/><td style="white-space:nowrap" t-out="r['lifting']"/></tr>
+                                <tr class="tot"><td/><td>TOTAL : <t t-out="d['coils']"/> coil(s) in stock</td><td class="r" t-out="w.plain(d['qty'], 3)"/><td/><td/>
+                                    <td class="r" t-out="w.plain(d['debit'])"/><td class="r" t-out="w.plain(d['credit'])"/><td/><td class="r" t-out="w.plain(d['balance'])"/><td/></tr>
+                            </tbody>
+                        </table>
+                        <p class="sum" style="text-align:right">PAYMENT NOT DUE <t t-out="w.plain(0)"/><br/>PAYMENT DUE <t t-out="w.plain(d['balance'])"/></p>
+                        <p t-if="d['waiting']" class="warn"><t t-out="d['waiting']"/> coil(s) sold from this stock are waiting for approval and are still listed.</p>
+                        <p class="note">A coil goes into this stock when its DA is approved with <t t-out="d['code']"/> as the Sales code (RATE = the rate it went in at,
+                            M/DAYS = days in stock). It leaves the sheet when a DA with <t t-out="d['code']"/> as the Purchase code and the coil's number is approved; a coil is
+                            sold whole. A cancelled or corrected sale puts it back; nothing is deleted.</p>
                     </div>
                 </t>
             </t>

@@ -7,6 +7,8 @@ from odoo.exceptions import AccessError, UserError
 from . import feeding_engine as fe
 
 METHOD_SELECTION = [(k, v[0]) for k, v in fe.METHODS.items()]
+STOCK_LIVE = ('approved', 'fulfilled', 'closed')                  # a stock coil is in stock once its DA is approved
+STOCK_TAKING = ('under_review', 'approved', 'fulfilled', 'closed')  # a DA waiting for approval already holds what it sells
 STOP = {'M', 'S', 'MS', 'THE', 'AND', 'CO', 'LTD', 'LIMITED', 'PVT', 'PRIVATE', 'A', 'C', 'AC', 'OF'}
 
 
@@ -17,6 +19,15 @@ def name_tokens(text):
 
 class EiDa(models.Model):
     _inherit = 'ei.da'
+
+    def write(self, vals):
+        if vals.get('state') and vals['state'] not in STOCK_LIVE:
+            for d in self.filtered(lambda d: d.state in STOCK_LIVE):
+                sold = d.line_ids.sudo().stock_out_ids.filtered(lambda o: o.da_id.state in STOCK_TAKING)
+                if sold:
+                    raise UserError(_("DA %(d)s put coils into stock that are already sold from it (DA %(s)s). Cancel or correct that "
+                                      "sale first, so the stock never goes below nothing.", d=d.name, s=', '.join(sorted(set(sold.da_id.mapped('name'))))))
+        return super().write(vals)
 
     printed_customer = fields.Char('Customer name printed on the DA', tracking=True,
                                    help="Exactly as on the parent's paper. It is compared with the customer code chosen on each coil.")
@@ -99,7 +110,9 @@ class EiDaLine(models.Model):
     da_parent_id = fields.Many2one(related='da_id.parent_partner_id', store=True, string='Parent company')
     formula_text = fields.Char('Formula used', compute='_compute_cn', store=True)
     loss_reason = fields.Char('Why sold below cost')
-    customer_code_id = fields.Many2one('ei.legacy.code', string='Customer code', domain="[('source_sheet_key', '=', 'CUSTOMER')]")
+    customer_code_id = fields.Many2one('ei.legacy.code', string='Customer code',
+                                       domain="['|', ('source_sheet_key', '=', 'CUSTOMER'), ('is_stock', '=', True)]",
+                                       help="The customer's sales code; or a stock code: the coil then goes into that stock (no customer).")
     trade_code_id = fields.Many2one('ei.legacy.code', string='Purchase / sale code', domain="[('source_sheet_key', '=', 'FOR PURCHASE')]")
     pl_code_id = fields.Many2one('ei.legacy.code', string='P&L code', domain="[('source_sheet_key', '=', 'PROFIT & LOSS')]")
     size_note = fields.Char("Why this coil's size differs from the item", help="Edit details (25 Nov 2026): a coil whose thickness or width "
@@ -118,6 +131,10 @@ class EiDaLine(models.Model):
     inv_number = fields.Char('Inv. number')
     inv_date = fields.Date('Inv. date')
     segment = fields.Char('Segment')
+    # Recovery of Transport (client, 19 Dec 2026): typed per MTL on the coil; the old DA prints it as a fourth line, credited to the
+    # transport code (8.09), and the P&L line is what is left: sale rate - purchase rate - transport, per MTL.
+    transport_rate = fields.Monetary('Transport / MTL', currency_field='currency_id', aggregator=False)
+    transport_code_id = fields.Many2one('ei.legacy.code', 'Transport code', ondelete='restrict', index='btree_not_null')
     line_ref = fields.Char('Line ref.', compute='_compute_line_ref', help="The coil's own number on the DA when no coil number is printed.")
     code_override_reason = fields.Char('Why the printed name may differ', readonly=True)
     code_override_by = fields.Many2one('res.users', readonly=True)
@@ -156,6 +173,8 @@ class EiDaLine(models.Model):
         for l in self:
             for f, sheet in (('customer_code_id', 'CUSTOMER'), ('trade_code_id', 'FOR PURCHASE'), ('pl_code_id', 'PROFIT & LOSS')):
                 c = l[f]
+                if f == 'customer_code_id' and c.is_stock:
+                    continue                                  # into stock (see the stock section below)
                 if c and c.source_sheet_key != sheet:
                     raise UserError(_("%(code)s %(name)s is a %(s)s code, not a %(w)s code.", code=c.legacy_code,
                                       name=c.original_name, s=c.source_sheet_key, w=sheet))
@@ -183,6 +202,8 @@ class EiDaLine(models.Model):
         """The same check for values not saved yet (the desk warns while the coil is being typed)."""
         if not c:
             return _("Choose the customer's code from the code list.")
+        if c.is_stock:
+            return ''                                         # into the company's own stock: no customer to check
         if c.verification_status != 'approved' or c.linked_model != 'res.partner' or not c.linked_res_id:
             return _("Code %(c)s (%(n)s) is not yet verified against a customer. Leave it for the accountant to verify; do not guess.",
                      c=c.legacy_code, n=c.original_name)
@@ -276,6 +297,9 @@ class EiDaLine(models.Model):
         code = self._code_problem()
         if code:
             out.append(code)
+        stock = self._stock_problem()
+        if stock:
+            out.append(stock)
         return out
 
     def _feed_vals(self):
@@ -303,10 +327,92 @@ class EiDaLine(models.Model):
                                         o=old or '-', n=l.due_date or '-', u=self.env.user.name, r=reason.strip()))
         return True
 
+    # ---------------------------------------------------------------- stock (16 Dec 2026, reports 8-9; owner, 17 Dec 2026)
+    # The old system's way: a coil fed with a STOCK code as its Sales code goes into that stock; a coil fed later with the same stock
+    # code as its Purchase code is sold from it and names the stock coil by its coil number (or its line reference, DA/n). Nothing is
+    # removed by hand and nothing is deleted. A coil is sold whole, once (client, 19 Dec 2026); cancelling or correcting the selling DA
+    # puts the coil back in stock with the history kept.
+    from_stock_line_id = fields.Many2one('ei.da.line', 'Sold from stock coil', readonly=True, copy=False, index=True, ondelete='restrict',
+                                         help="Set by itself when the purchase code is a stock code: the stock coil with this coil number.")
+    stock_out_ids = fields.One2many('ei.da.line', 'from_stock_line_id', 'Sold from this stock coil', readonly=True)
+
+    def _stock_ref(self):
+        return (self.coil_no or self.line_ref or '').strip().upper()
+
+    def _stock_others(self):
+        """Coils that do not count against this coil's sale: itself and the coils of the DA its DA corrects (that one is replaced)."""
+        return self | self.da_id.previous_id.line_ids
+
+    def _stock_taken(self, exclude=None, states=STOCK_TAKING):
+        """MTL already taken from this stock coil by DAs in these states (all but the coils in `exclude`)."""
+        self.ensure_one()
+        exclude = exclude or self.browse()
+        outs = self.sudo().stock_out_ids.filtered(lambda o: o.da_id.state in states and o not in exclude)
+        return Decimal(sum((Decimal(str(o.mtl or 0)) for o in outs), Decimal(0)))
+
+    @api.model
+    def _stock_open_coils(self, stock_code, company=None, exclude=None):
+        """The stock coils of a stock code that still have MTL left (approved DAs only), oldest first."""
+        company = company or self.env.company
+        lines = self.sudo().search([('customer_code_id', '=', stock_code.id), ('da_id.state', 'in', STOCK_LIVE),
+                                    ('da_id.company_id', '=', company.id)])
+        out = []
+        for l in lines.sorted(lambda l: (l.sales_date or l.da_id.date, l.id)):
+            left = Decimal(str(l.mtl or 0)) - l._stock_taken(exclude)
+            if left > 0:
+                out.append((l, left))
+        return out
+
+    def _stock_problem(self):
+        """Plain words why this coil cannot be sold from stock as it stands, or ''. Only for a coil whose purchase code is a stock code."""
+        self.ensure_one()
+        code = self.trade_code_id
+        if not code.is_stock:
+            return ''
+        if self.customer_code_id.is_stock:
+            return _("a coil cannot go from stock %(a)s into stock %(b)s on one line.", a=code.legacy_code, b=self.customer_code_id.legacy_code)
+        src = self.from_stock_line_id
+        if not src:
+            return _("type the stock coil's number (stock %s): the coil is taken out of that stock.", code.legacy_code)
+        if src.customer_code_id != code or src.da_id.state not in STOCK_LIVE or src.da_id.company_id != self.da_id.company_id:
+            return _("coil %(c)s is not an approved coil of stock %(s)s.", c=src.line_ref, s=code.legacy_code)
+        others = src.sudo().stock_out_ids.filtered(lambda o: o.da_id.state in STOCK_TAKING and o not in self._stock_others())
+        if others:
+            return _("stock coil %(c)s is already sold (DA %(d)s).", c=src.line_ref, d=', '.join(sorted(set(others.da_id.mapped('name')))))
+        # one coil is always sold whole (client, 19 Dec 2026); a DA of several coils can go to several parties
+        if Decimal(str(self.mtl or 0)).quantize(Decimal('0.001')) != Decimal(str(src.mtl or 0)).quantize(Decimal('0.001')):
+            return _("a stock coil is sold whole: coil %(c)s is %(l)s MTL, this coil says %(m)s MTL.", c=src.line_ref,
+                     l='{:,.3f}'.format(src.mtl or 0), m='{:,.3f}'.format(self.mtl or 0))
+        return ''
+
+    def _link_stock(self):
+        """Find the stock coil this coil is sold from (by its coil number) and keep the link; checked again at submit and approval."""
+        for l in self:
+            code = l.trade_code_id
+            if not code.is_stock:
+                if l.from_stock_line_id:
+                    l.with_context(ei_system=True).write({'from_stock_line_id': False})
+                continue
+            ref = (l.coil_no or '').strip().upper()
+            avail = l._stock_open_coils(code, l.da_id.company_id, exclude=l._stock_others())
+            match = [s for s, _left in avail if s._stock_ref() == ref and s != l] if ref else []
+            if not match and ref and l.from_stock_line_id and l.from_stock_line_id._stock_ref() == ref:
+                match = [l.from_stock_line_id]              # already linked; the remaining check below tells if it is now too much
+            if not match:
+                open_refs = [s.line_ref for s, _left in avail][:12]
+                raise UserError(_("Purchase code %(s)s is a stock code: type the coil number of a coil in that stock. %(o)s",
+                                  s=code.legacy_code, o=_("Coils in stock: %s.", ', '.join(open_refs)) if open_refs else
+                                  _("Stock %s has no coil left.", code.legacy_code)))
+            l.with_context(ei_system=True).write({'from_stock_line_id': match[0].id})
+            p = l._stock_problem()
+            if p:
+                raise UserError(_("Coil %(c)s: %(p)s", c=l.line_ref, p=p))
+
     def write(self, vals):
         locked = {'coil_no', 'weight_kg', 'feeding_method', 'basic_rate', 'sale_offset', 'cn_amount', 'cn_text', 'customer_code_id',
                   'trade_code_id', 'pl_code_id', 'loss_reason', 'feeding_calc', 'sale_typed', 'material_desc', 'd1', 'd2', 'd3', 'gst_code',
-                  'sales_date', 'pay_term_days', 'due_date', 'segment'}
+                  'sales_date', 'pay_term_days', 'due_date', 'segment', 'from_stock_line_id',
+                  'transport_rate', 'transport_code_id'}
         if locked & set(vals) and any(r.da_id.state != 'draft' for r in self) and not self.env.context.get('ei_system'):
             raise UserError(_("The DA is not a draft; amend it instead."))
         if {'customer_code_id', 'customer_id'} & set(vals) and not self.env.context.get('ei_system'):

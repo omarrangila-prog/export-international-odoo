@@ -19,6 +19,26 @@ EXPECTED_COUNTS = {
     'EXPENSES': 8,
 }
 EXPECTED_TOTAL = sum(EXPECTED_COUNTS.values())  # 639
+# The client's UPDATED CODE LIST of 19 Dec 2026 (the list above plus 117 new codes; 68 of them in groups no sheet of the first list
+# holds - houses, plots, cars, investments - kept on their own sheet NOT CLASSIFIED until the client says which list they belong to).
+UPDATED_19DEC = {
+    'CUSTOMER': 456,
+    'BANK': 79,
+    'IMPORT PUR SALE': 60,
+    'FOR PURCHASE': 47,
+    'PROFIT & LOSS': 37,
+    'EXPENSES': 9,
+    'NOT CLASSIFIED': 68,
+}
+KNOWN_LISTS = (EXPECTED_COUNTS, UPDATED_19DEC)
+
+
+def expected_for(counts):
+    """The known list whose sheet counts the file has (the first list when none matches, so its errors are reported)."""
+    for known in KNOWN_LISTS:
+        if {k: v for k, v in counts.items() if v} == known:
+            return known
+    return EXPECTED_COUNTS
 
 CODE_RE = re.compile(r'^\d+\.\d\d$')
 CSV_COLUMNS = ('source_sheet', 'source_row', 'legacy_code', 'legacy_name', 'legacy_nickname')
@@ -90,6 +110,7 @@ class ParseResult:
         self.duplicates = []    # (sheet_key, code, row)
         self.formula_cells = 0  # cells that look like formulas / injection
         self.sha256 = ''
+        self.expected = EXPECTED_COUNTS  # the known list the file matches (set by _finalise)
 
     @property
     def ok(self):
@@ -105,7 +126,7 @@ def _finalise(result):
                 "%s row %s: code %r is not in displayed N.NN text form" % (r['sheet_key'], r['row'], r['code']))
         if not r['name']:
             result.errors.append("%s row %s: empty NAME for code %s" % (r['sheet_key'], r['row'], r['code']))
-        if r['sheet_key'] not in EXPECTED_COUNTS:
+        if not any(r['sheet_key'] in known for known in KNOWN_LISTS):
             result.errors.append("%s row %s: unknown sheet %r" % (r['sheet_key'], r['row'], r['sheet']))
         k = (r['sheet_key'], r['code'])
         if k in seen:
@@ -120,7 +141,8 @@ def _finalise(result):
     counts = {}
     for r in result.rows:
         counts[r['sheet_key']] = counts.get(r['sheet_key'], 0) + 1
-    for sk, expected in EXPECTED_COUNTS.items():
+    result.expected = expected_for(counts)
+    for sk, expected in result.expected.items():
         if counts.get(sk, 0) != expected:
             result.errors.append("sheet %s: expected %d rows, found %d" % (sk, expected, counts.get(sk, 0)))
     return result

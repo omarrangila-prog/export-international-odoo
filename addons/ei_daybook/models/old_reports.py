@@ -4,10 +4,12 @@ Nothing in this file posts, stores or changes money: every report reads one shar
 THE MOVEMENTS OF AN OLD CODE (EiCodeBook), the one source of every balance below:
   * every approved (or later reversed) online / cash entry: its debit code Dr, its credit code Cr (the reversal is an approved entry
     the other way round, so the pair nets to nothing); a "balance brought forward" entry is the code's carried balance;
-  * every SOLD coil of an approved DA (the old DO: the customer line, the purchase line and the P&L line, as the old segment report
-    prints them): the customer's sales code Dr the sale amount, the purchase code Cr the purchase value, the P&L code the difference
-    (Cr a profit, Dr a loss). The three lines of a coil always add up to nothing. The date is the sales date (the DA date when none is
-    typed), the same day the customer ledger uses.
+  * every SOLD coil of an approved DA (the old DO: the customer line, the purchase line, the P&L line and, when the coil carries
+    transport, the Recovery of Transport line, as the old segment report prints them): the customer's sales code Dr the sale amount,
+    the purchase code Cr the purchase value, the transport code (8.09) Cr quantity x transport per MTL, the P&L code Cr quantity x
+    (sale rate - purchase rate - transport per MTL) (Dr when that is a loss). Each line is rounded to whole rupees on its own, as the
+    old system does, so a DO can show DIFF 1 (client's segment report of 09/12/2026, DO 166810NOV). The date is the sales date (the
+    DA date when none is typed), the same day the customer ledger uses.
   * a coil NOT SOLD YET moves no code: which stock code holds it is the client's to confirm (stock, sections 8-9). Its count and
     purchase value are shown on the reports that could miss it.
 Amounts are counted in whole rupees per movement, as the customer ledger and the old reports do (the old reports print whole rupees).
@@ -42,6 +44,14 @@ def code_group(code):
     return (code or '').split('.')[0]
 
 
+def coil_amounts(l):
+    """(sale, purchase, P&L, transport, P&L per MTL) of a coil in whole rupees, each line rounded on its own as the old DO prints it:
+    P&L = quantity x (sale rate - purchase rate - transport per MTL); transport = quantity x transport per MTL."""
+    q, t = Decimal(str(l.mtl or 0)), Decimal(str(l.transport_rate or 0)) if l.transport_code_id else Decimal(0)
+    pl_rate = Decimal(str(l.sale_rate or 0)) - Decimal(str(l.purchase_rate or 0)) - t
+    return rupees(l.sale_amount), rupees(l.purchase_amount), rupees(q * pl_rate), rupees(q * t), float(pl_rate)
+
+
 class EiCodeBook(models.AbstractModel):
     _name = 'ei.code.book'
     _description = 'Movements of the old codes (one source for the daily reports)'
@@ -52,7 +62,7 @@ class EiCodeBook(models.AbstractModel):
     @api.model
     def movements(self, date_to, date_from=None, code_ids=None, with_da=True):
         """[dict] every movement of the codes up to date_to (and from date_from): date, code (record), dr, cr (whole rupees), src
-        ('entry', 'opening', 'sale', 'purchase', 'pl'), ref, desc, qty, rate, due_date, kind (entry kind), entry / line (records)."""
+        ('entry', 'opening', 'sale', 'purchase', 'pl', 'transport'), ref, desc, qty, rate, due_date, kind (entry kind), entry / line (records)."""
         env = self.sudo().env
         cid = self._company()
         out = []
@@ -82,15 +92,16 @@ class EiCodeBook(models.AbstractModel):
         want = set(code_ids) if code_ids is not None else None
         for l in self._sold_lines(date_to, date_from).sorted(lambda l: (l.sales_date or l.da_id.date, l.da_id.name or '', l.id)):
             day = l.sales_date or l.da_id.date
-            sale, purchase = rupees(l.sale_amount), rupees(l.purchase_amount)
-            pl = sale - purchase
+            sale, purchase, pl, transport, pl_rate = coil_amounts(l)
             base = {'date': day, 'ref': l.da_id.name, 'kind': 'da', 'line': l, 'qty': float(l.mtl or 0), 'entry': False,
                     'desc': ' '.join(filter(None, [l.da_id.name, l.material_desc or l.product_id.display_name])), 'order': (l.id, 0)}
             legs = [(l.customer_code_id, sale, 0, 'sale', float(l.sale_rate or 0), l.due_date)]
             if l.trade_code_id:
                 legs.append((l.trade_code_id, 0, purchase, 'purchase', float(l.purchase_rate or 0), False))
             if l.pl_code_id and pl:
-                legs.append((l.pl_code_id, max(-pl, 0), max(pl, 0), 'pl', float(l.sale_rate or 0) - float(l.purchase_rate or 0), False))
+                legs.append((l.pl_code_id, max(-pl, 0), max(pl, 0), 'pl', pl_rate, False))
+            if l.transport_code_id and transport:
+                legs.append((l.transport_code_id, 0, transport, 'transport', float(l.transport_rate or 0), False))
             for n, (code, ldr, lcr, src, rate, due) in enumerate(legs):
                 if want is not None and code.id not in want:
                     continue
@@ -241,11 +252,16 @@ class EiDailyCashbook(models.TransientModel):
                 rows.append({'date': dmy(d), 'name': self.safe_code_id.original_name, 'desc': 'BALANCE BROUGHT FORWARD', 'more': '',
                              'code': self.safe_code_id.legacy_code, 'credit': float(bf), 'debit': 0.0, 'entry': '', 'entry_id': False,
                              'safe': True})
-            rows += self._lines(cash, skip_safe=True)
+            # transfers between two parties (E/T: neither side the SAFE nor a bank) come after BALANCE CARRIED FORWARD, as on the old
+            # print (09/12/2026, 19 Dec 2026)
+            transfers = cash.filtered(lambda e: 'BANK' not in (e.credit_code_id.source_sheet_key, e.debit_code_id.source_sheet_key)) \
+                if bf is not None else E.browse()
+            rows += self._lines(cash - transfers, skip_safe=True)
             if bf is not None and (cash or bf):
                 rows.append({'date': dmy(d), 'name': self.safe_code_id.original_name, 'desc': 'BALANCE CARRIED FORWARD', 'more': '',
                              'code': self.safe_code_id.legacy_code, 'credit': 0.0, 'debit': float(cf), 'entry': '', 'entry_id': False,
                              'safe': True})
+            rows += self._lines(transfers)
             rows += self._lines(online)
             waiting = E.search_count([('date', '=', d), ('company_id', '=', cid), ('state', 'in', ('draft', 'submitted')),
                                       ('kind', 'in', {'cash': ['cash'], 'online': ['online']}.get(self.book, ['cash', 'online']))])
@@ -389,15 +405,17 @@ class EiCustomerDays(models.TransientModel):
     as_of = fields.Date('As of', required=True, default=fields.Date.context_today)
 
     def report_data(self):
-        """Money received pays the oldest amounts first (the balance brought forward, then the coils by date); what is left of each
-        coil is put under its number of days (as-of date minus the sale date, the ledger's M/DAYS). The days' amounts add up to the
-        code's balance; an amount that is not a coil (balance brought forward, money paid out to the customer) is shown on its own line,
-        and money received beyond everything owed is shown as a credit, never spread over the days."""
+        """The client's rule (19 Dec 2026, SOHAIL GUJRANWALA example): money received pays the oldest amounts first (the balance brought
+        forward, then the coils by date), so what is still owed sits on the newest coils. Of that, a coil whose due date is after the
+        as-of day is PAYMENT NOT DUE; the rest is PAYMENT DUE, grouped by DEAL (the coil's payment term, e.g. 40D) and DAYS counted
+        from the feeding date as day 1 (as-of date - sale date + 1). The days add up to PAYMENT DUE; PAYMENT DUE + NOT DUE = the
+        code's balance. A balance brought forward or money paid out to the customer still unpaid is due and shown on its own line;
+        money received beyond everything owed is a credit, never spread over the days."""
         self.ensure_one()
         ms = self.env['ei.code.book'].movements(self.as_of, code_ids=[self.code_id.id])
         debits = sorted([m for m in ms if m['dr']], key=lambda m: (0 if m['src'] == 'opening' else 1, m['date'], m['order']))
         left = sum(m['cr'] for m in ms)
-        buckets, other, opening = OrderedDict(), 0, 0
+        buckets, other, opening, not_due = OrderedDict(), 0, 0, 0
         for m in debits:
             take = min(m['dr'], left)
             left -= take
@@ -405,34 +423,40 @@ class EiCustomerDays(models.TransientModel):
             if not rest:
                 continue
             if m['src'] == 'sale':
-                days = (self.as_of - m['date']).days
-                b = buckets.setdefault(days, {'days': days, 'amount': 0, 'coils': 0})
+                if m['due_date'] and m['due_date'] > self.as_of:
+                    not_due += rest
+                    continue
+                line = m.get('line')
+                term = line.pay_term_days if line else 0
+                deal = '%sD' % term if term else ('CASH' if not m['due_date'] else '')
+                days = (self.as_of - m['date']).days + 1
+                b = buckets.setdefault((deal, days), {'deal': deal, 'days': days, 'amount': 0, 'coils': 0})
                 b['amount'] += rest
                 b['coils'] += 1
             elif m['src'] == 'opening':
                 opening += rest
             else:
                 other += rest
-        rows = sorted(buckets.values(), key=lambda b: -b['days'])
+        rows = sorted(buckets.values(), key=lambda b: (-b['days'], b['deal']))
         balance = sum(m['dr'] - m['cr'] for m in ms)
-        total = sum(b['amount'] for b in rows) + opening + other - left
+        due = sum(b['amount'] for b in rows) + opening + other - left
         return {'name': self.code_id.original_name, 'code': self.code_id.legacy_code, 'as_of': dmy(self.as_of), 'rows': rows,
-                'opening': opening, 'other': other, 'credit_left': left, 'total': total, 'balance': balance,
-                'coils_total': sum(b['amount'] for b in rows), 'reconciled': total == balance}
+                'opening': opening, 'other': other, 'credit_left': left, 'total': due, 'due': due, 'not_due': not_due, 'balance': balance,
+                'coils_total': sum(b['amount'] for b in rows), 'reconciled': due + not_due == balance}
 
     def action_excel(self):
         self.ensure_one()
         d = self.report_data()
-        cols = [('DAYS', 'days', 0, 8), ('AMOUNT', 'amount', 0, 16), ('COILS', 'coils', 0, 8)]
-        foot = [['TOTAL', d['coils_total']]]
+        cols = [('DEAL', 'deal', None, 8), ('DAYS', 'days', 0, 8), ('AMOUNT', 'amount', 0, 16), ('COILS', 'coils', 0, 8)]
+        foot = [['', 'TOTAL', d['coils_total']]]
         if d['opening']:
-            foot.append([_('Balance brought forward, unpaid'), d['opening']])
+            foot.append(['', _('Balance brought forward, unpaid'), d['opening']])
         if d['other']:
-            foot.append([_('Other amounts (not coils), unpaid'), d['other']])
+            foot.append(['', _('Other amounts (not coils), unpaid'), d['other']])
         if d['credit_left']:
-            foot.append([_('Received beyond what is owed'), -d['credit_left']])
-        foot.append([_('Balance of the code'), d['balance']])
-        return self._download([(d['code'], ['%s %s' % (d['code'], d['name']), _('As of %s', d['as_of'])], cols, d['rows'], foot)],
+            foot.append(['', _('Received beyond what is owed'), -d['credit_left']])
+        foot += [['', _('PAYMENT DUE'), d['due']], ['', _('PAYMENT NOT DUE'), d['not_due']], ['', _('Balance of the code'), d['balance']]]
+        return self._download([(d['code'], ['%s %s' % (d['name'], d['code']), _('As of %s', d['as_of'])], cols, d['rows'], foot)],
                               'Days %s %s.xlsx' % (d['code'], self.as_of))
 
 
@@ -541,7 +565,8 @@ class EiSegmentReport(models.TransientModel):
             for da, ls in groups[g].items():
                 rows = []
                 for l in ls:
-                    sale, purchase = rupees(l.sale_amount) if l.customer_code_id else 0, rupees(l.purchase_amount)
+                    sale, purchase, pl, transport, pl_rate = coil_amounts(l)
+                    sale = sale if l.customer_code_id else 0
                     item = l.material_desc or l.product_id.display_name or ''
                     common = {'do': da.name, 'date': dmy(da.date), 'item': item, 'qty': float(l.mtl or 0)}
                     if l.customer_code_id:
@@ -551,11 +576,12 @@ class EiSegmentReport(models.TransientModel):
                         rows.append(dict(common, name=_('NOT SOLD YET'), pu=0.0, de=0, cr=0, code='', unsold=True))
                     rows.append(dict(common, name=l.trade_code_id.original_name or _('(no purchase code)'), pu=float(l.purchase_rate or 0),
                                      de=0, cr=purchase, code=l.trade_code_id.legacy_code or ''))
-                    if l.customer_code_id and (sale - purchase):
-                        pl = sale - purchase
+                    if l.customer_code_id and pl:
                         rows.append(dict(common, name=l.pl_code_id.original_name or _('(no P&L code)'),
-                                         pu=float(l.sale_rate or 0) - float(l.purchase_rate or 0), de=max(-pl, 0), cr=max(pl, 0),
-                                         code=l.pl_code_id.legacy_code or ''))
+                                         pu=pl_rate, de=max(-pl, 0), cr=max(pl, 0), code=l.pl_code_id.legacy_code or ''))
+                    if l.customer_code_id and transport:
+                        rows.append(dict(common, name=l.transport_code_id.original_name, pu=float(l.transport_rate or 0), de=0, cr=transport,
+                                         code=l.transport_code_id.legacy_code))
                 tcr, tde = sum(r['cr'] for r in rows), sum(r['de'] for r in rows)
                 blocks.append({'do': da.name, 'rows': rows, 'credit': tcr, 'debit': tde, 'diff': tde - tcr,
                                'qty': float(sum(Decimal(str(l.mtl or 0)) for l in ls)), 'invoice': sum(rupees(l.purchase_amount) for l in ls)})
@@ -583,3 +609,85 @@ class EiSegmentReport(models.TransientModel):
             sheets.append((str(g['group']), [_('%s %s, %s to %s', d['by'].split(' (')[0], g['group'], d['from'], d['to'])], cols, rows,
                            [['', '', '', 'TOTAL', g['qty'], '', g['debit'], g['credit']]]))
         return self._download(sheets, 'DA segment report %s %s.xlsx' % (self.date_from, self.date_to))
+
+
+# ---------------------------------------------------------------------------------------------- 8-9 Stock (Aisha / ISL)
+class EiStockReport(models.TransientModel):
+    _name = 'ei.stock.report'
+    _inherit = 'ei.old.report.mixin'
+    _description = 'Stock of a stock code, as the old stock sheet (e.g. AISHA STOCK 15.09): the coils still in it on a date'
+    _report = 'ei_daybook.action_report_stock'
+
+    stock_code_id = fields.Many2one('ei.legacy.code', 'Stock', required=True, domain="[('is_stock', '=', True)]",
+                                    default=lambda s: s._stock_default())
+    as_of = fields.Date('As of', required=True, default=fields.Date.context_today)
+    show_sold = fields.Boolean('Also coils sold', help="Also list the coils of this stock already sold, each with its sale (credit).")
+
+    def _stock_default(self):
+        codes = self.env['ei.legacy.code'].search([('is_stock', '=', True), ('company_id', '=', self.env.company.id)])
+        return codes[:1] if len(codes) == 1 else False
+
+    def report_data(self):
+        """The old stock sheet: every coil fed into the stock (approved DA, Sales code = the stock code) on or before the date and not
+        sold by then, one line each: DATE, DESCRIPTION (DO and item), QTY, RATE (the rate it went in at), M/DAYS (days in stock),
+        DEBIT (its value, whole rupees), the running BAL.AMOUNT, LIFTING DT. A coil sold (a live DA dated on or before the date with
+        the stock code as its Purchase code) leaves the sheet, as it left the old sheet the next day. With "Also coils sold", sold
+        coils stay with their sale as a CREDIT line. PAYMENT DUE = the balance (stock is owed by nobody, nothing is "not due")."""
+        self.ensure_one()
+        env = self.sudo().env
+        code = self.stock_code_id
+        day = lambda l: l.sales_date or l.da_id.date
+        ins = env['ei.da.line'].search([('customer_code_id', '=', code.id), ('da_id.state', 'in', LIVE_DA),
+                                        ('da_id.company_id', '=', self.env.company.id)]).filtered(lambda l: day(l) <= self.as_of)
+        rows, bal, qty, coils = [], 0, 0.0, 0
+        for l in ins.sorted(lambda l: (day(l), l.da_id.name or '', l.id)):
+            outs = l.stock_out_ids.filtered(lambda o: o.da_id.state in LIVE_DA and day(o) <= self.as_of)
+            if outs and not self.show_sold:
+                continue
+            value = rupees(l.sale_amount)
+            bal += value
+            qty += float(l.mtl or 0)
+            coils += 0 if outs else 1
+            desc = ' '.join(filter(None, [l.da_id.name, l.material_desc or l.product_id.display_name or '']))
+            rows.append({'date': dmy(day(l)), 'desc': desc, 'coil': l.coil_no or '', 'qty': float(l.mtl or 0), 'rate': float(l.sale_rate or 0),
+                         'days': (self.as_of - day(l)).days, 'debit': value, 'credit': 0, 'balance': bal, 'lifting': dmy(day(l)), 'sold': bool(outs)})
+            for o in outs.sorted(lambda o: (day(o), o.id)):
+                out_value = rupees(o.purchase_amount)
+                bal -= out_value
+                qty -= float(o.mtl or 0)
+                rows.append({'date': dmy(day(o)), 'desc': _('SOLD %(do)s TO %(c)s %(n)s', do=o.da_id.name, c=o.customer_code_id.legacy_code or '',
+                                                              n=o.customer_code_id.original_name or o.customer_id.name or ''),
+                             'coil': o.coil_no or '', 'qty': -float(o.mtl or 0), 'rate': float(o.purchase_rate or 0), 'days': 0, 'debit': 0,
+                             'credit': out_value, 'balance': bal, 'lifting': '', 'sold': True, 'out': True})
+        waiting = env['ei.da.line'].search_count([('trade_code_id', '=', code.id), ('da_id.state', '=', 'under_review'),
+                                                  ('da_id.company_id', '=', self.env.company.id)])
+        return {'code': code.legacy_code, 'name': code.original_name, 'as_of': dmy(self.as_of), 'rows': rows, 'qty': qty,
+                'debit': sum(r['debit'] for r in rows), 'credit': sum(r['credit'] for r in rows), 'balance': bal, 'coils': coils,
+                'waiting': waiting}
+
+    def _check(self):
+        if not self.report_data()['rows']:
+            raise UserError(_("No coil in stock %(c)s %(n)s on %(d)s.", c=self.stock_code_id.legacy_code, n=self.stock_code_id.original_name,
+                              d=dmy(self.as_of)))
+
+    def action_excel(self):
+        self.ensure_one()
+        self._check()
+        d = self.report_data()
+        cols = [('DATE', 'date', None, 11), ('DESCRIPTION', 'desc', None, 44), ('COIL', 'coil', None, 14), ('QTY', 'qty', 3, 9),
+                ('RATE', 'rate', 2, 13), ('M/DAYS', 'days', 0, 8), ('DEBIT', 'debit', 0, 14), ('CREDIT', 'credit', 0, 14),
+                ('BAL.AMOUNT', 'balance', 0, 15), ('LIFTING DT', 'lifting', None, 11)]
+        return self._download([(d['code'], ['%s %s' % (d['name'], d['code']), _('TO %s', d['as_of'])], cols, d['rows'],
+                                [['', 'TOTAL', '', d['qty'], '', '', d['debit'], d['credit'], d['balance']],
+                                 ['', 'PAYMENT NOT DUE', '', '', '', '', '', '', 0], ['', 'PAYMENT DUE', '', '', '', '', '', '', d['balance']]])],
+                              'Stock %s %s.xlsx' % (d['code'], self.as_of))
+
+
+class EiDaLineStock(models.Model):
+    _inherit = 'ei.da.line'
+
+    def _requestable_mtl(self):
+        """A coil sold from the company's own stock is never ordered from the mill again."""
+        if self.from_stock_line_id:
+            return 0
+        return super()._requestable_mtl()

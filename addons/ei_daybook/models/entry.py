@@ -5,7 +5,9 @@ Three kinds, kept apart on purpose (client recording of 12 Nov 2026):
   * online  - a payment that reached a bank account: the DEBIT side is the bank (a BANK code), the CREDIT side the party.
               A screenshot or SMS is proof that someone SAYS it was paid; the entry is "bank-confirmed" only when it is linked to a
               line of an imported bank statement.
-  * cash    - the cash book: one side is the cash box or a bank account (a BANK code such as the safe), the other side anything.
+  * cash    - the cash book, fed single-entry as in the old system (client, 19 Dec 2026): ONE party code, credit or debit; the other
+              side is the cash in hand (SAFE) code by itself. Both sides typed = a direct transfer between two parties (E/T), allowed
+              without SAFE or a bank; it moves both parties' ledgers and receivables.
   * opening - "balance brought forward": ONE code and an amount. It is a carried balance, not a movement of the day, so it has no
               second side and is never counted as the day's receipts or payments.
 
@@ -137,9 +139,6 @@ class EiDaybookEntry(models.Model):
             if c_dr and c_dr.source_sheet_key != 'BANK':
                 out.append(_("Online feeding: the DEBIT side is the bank that received the money. %(c)s %(n)s is a %(s)s code, not a BANK code.",
                              c=c_dr.legacy_code, n=c_dr.original_name, s=c_dr.source_sheet_key))
-        elif self.kind == 'cash':
-            if c_cr and c_dr and 'BANK' not in (c_cr.source_sheet_key, c_dr.source_sheet_key):
-                out.append(_("Cash book: one side is the cash box or a bank (a BANK code, such as the safe)."))
         elif self.kind == 'opening':
             if c_cr and c_dr:
                 out.append(_("A balance brought forward has ONE code: it is a carried balance, not a movement with two sides."))
@@ -307,8 +306,29 @@ class EiDaybookEntry(models.Model):
         return self.with_context(ei_system=True).write(vals)
 
     # ------------------------------------------------------------------ workflow
+    @api.model
+    def _safe_code(self, company=None):
+        """The cash in hand (SAFE) code of the company (setting 'ei_daybook.cash_in_hand_code', e.g. 5.01), or an empty record."""
+        code = self.env['ir.config_parameter'].sudo().get_str('ei_daybook.cash_in_hand_code')
+        if not code:
+            return self.env['ei.legacy.code']
+        return self.env['ei.legacy.code'].sudo().search([('legacy_code', '=', code.strip()),
+                                                         ('company_id', '=', (company or self.env.company).id)], limit=1)
+
+    def _fill_safe(self):
+        """Single-entry cash book: a cash entry with one party code gets the SAFE code on its other side (never a guess: only the
+        configured cash in hand code; with none set, the entry still needs both codes)."""
+        for r in self.filtered(lambda r: r.kind == 'cash' and r.state == 'draft' and not r.missing_code):
+            if bool(r.credit_code_id) == bool(r.debit_code_id):
+                continue
+            safe = r._safe_code(r.company_id)
+            side = 'debit' if r.credit_code_id else 'credit'
+            if safe and r['%s_code_id' % ('credit' if side == 'debit' else 'debit')] != safe:
+                r.write({'%s_code_id' % side: safe.id})
+
     def action_submit(self):
         """Save & Submit: checked, then sent to a different person (or confirmed at once if approval is switched off)."""
+        self._fill_safe()
         for r in self:
             if r.state != 'draft':
                 raise UserError(_("%s is not a draft.", r.name))

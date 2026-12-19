@@ -28,7 +28,8 @@
                         </div>
                         <t t-foreach="['credit', 'debit']" t-as="side" t-key="side">
                             <div class="ei-db-side">
-                                <div class="ei-db-f is-wide"><span><t t-if="side === 'credit'">CREDIT code <small class="ei-db-muted"><t t-out="this.isOnline ? '(the party that paid)' : '(where the money comes from)'"/></small></t><t t-else="">DEBIT code <small class="ei-db-muted"><t t-out="this.isOnline ? '(the bank that received it)' : '(where the money goes)'"/></small></t></span>
+                                <div class="ei-db-f is-wide"><span><t t-if="side === 'credit'">CREDIT code <small class="ei-db-muted"><t t-out="this.isOnline ? '(the party that paid)' : '(where the money comes from)'"/></small></t><t t-else="">DEBIT code <small class="ei-db-muted"><t t-out="this.isOnline ? '(the bank that received it)' : '(where the money goes)'"/></small></t>
+                                    <small t-if="!this.isOnline and this.safeCode" class="ei-db-muted ei-db-safehint"> · empty = <t t-out="this.safeCode.code"/> <t t-out="this.safeCode.name"/></small></span>
                                     <div t-if="e[side]" class="ei-db-picked"><b class="ei-db-num" t-out="e[side].code"/> <t t-out="e[side].name"/> <small class="ei-db-muted" t-out="e[side].list"/>
                                         <span t-if="!e[side].verified" class="ei-db-chip">not verified</span>
                                         <button t-if="this.editable" type="button" class="ei-db-link" t-on-click="() => this.change(side)">Change</button></div>

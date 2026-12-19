@@ -29,6 +29,8 @@ export class EiDaybookDesk extends Component {
     }
     get title() { return this.kind === "cash" ? "Cash Book" : "Online Feeding"; }
     get isOnline() { return this.kind === "online"; }
+    // single-entry cash book (client, 19 Dec 2026): one party code; the side left empty is the SAFE
+    get safeCode() { return (this.state.list && this.state.list.safe) || null; }
     fmt(v) { return fmt(v); }
     dmy(day) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day || ""); return m ? `${m[3]}/${m[2]}/${m[1]}` : ""; }
     async call(method, args) {

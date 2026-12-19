@@ -33,5 +33,18 @@ def autoload_client_codes(env):
     return batch
 
 
+def apply_renames(env, batch):
+    """A name the client changed in a newer code list (the import logged it as a NAME difference) becomes the code's name;
+    the old and the new name are written on the code. Nothing else of an existing code changes."""
+    done = []
+    for d in env['ei.import.diff'].sudo().search([('batch_id', '=', batch.id), ('field_label', '=', 'NAME')]):
+        code = d.code_id.sudo()
+        code.with_context(ei_system_write=True).write({'original_name': d.new_value})
+        code.message_post(body="Name changed by the client's updated code list (%s): %s -> %s" % (batch.name, d.old_value, d.new_value))
+        _logger.info("ei_legacy_master: %s renamed %s -> %s", code.legacy_code, d.old_value, d.new_value)
+        done.append(code.legacy_code)
+    return done
+
+
 def post_init_hook(env):
     autoload_client_codes(env)

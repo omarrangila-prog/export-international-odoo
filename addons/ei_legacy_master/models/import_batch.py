@@ -50,13 +50,13 @@ class EiImportBatch(models.Model):
             'filename': filename,
             'file_sha256': res.sha256,
             'formula_cells': res.formula_cells,
-            'total_expected': parsing.EXPECTED_TOTAL,
+            'total_expected': sum(res.expected.values()),
             'total_rows': len(res.rows),
             'total_skipped': len(res.skipped),
             'error_log': '\n'.join(res.errors),
             'state': 'imported' if res.ok else 'failed',
         })
-        stats = {k: dict(created=0, unchanged=0, changed=0) for k in parsing.EXPECTED_COUNTS}
+        stats = {k: dict(created=0, unchanged=0, changed=0) for k in res.expected}
         if res.ok:
             Code = self.env['ei.legacy.code']
             existing = {(c.source_sheet_key, c.legacy_code): c for c in Code.search(
@@ -81,7 +81,7 @@ class EiImportBatch(models.Model):
                         'batch_id': batch.id, 'code_id': rec.id, 'field_label': label,
                         'old_value': old, 'new_value': new})
                 st['changed' if diffs else 'unchanged'] += 1
-        for sk, expected in parsing.EXPECTED_COUNTS.items():
+        for sk, expected in res.expected.items():
             actual = sum(1 for r in res.rows if r['sheet_key'] == sk)
             self.env['ei.import.batch.sheet'].create({
                 'batch_id': batch.id, 'sheet_key': sk, 'expected': expected, 'actual': actual,

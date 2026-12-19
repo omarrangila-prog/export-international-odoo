@@ -1,6 +1,6 @@
 {
     'name': 'Export International - Legacy Code Master',
-    'version': '20.0.1.0.3',
+    'version': '20.0.1.0.4',
     'category': 'Accounting/Localizations',
     'summary': 'Raw legacy code registry, audited import and accountant-approved mapping queue',
     'author': 'Odoovations',

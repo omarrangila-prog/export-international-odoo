@@ -28,7 +28,7 @@ const blankLine = () => ({
     qty: "", unit: "MTL", small_ok: false, size_note: "",
     // the rest of the FoxPro DA screen (29 Nov 2026)
     material_desc: "", d1: "", d2: "", d3: "", gst_code: "", sales_date: localDay(), pay_term_days: 0, due_date: "",
-    inv_number: "", inv_date: "", segment: "",
+    inv_number: "", inv_date: "", segment: "", transport_rate: "",
 });
 // a date plus n calendar days, as YYYY-MM-DD (the server works the due date out the same way)
 const addDays = (day, n) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day || ""); if (!m) { return ""; } const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + n)); return d.toISOString().slice(0, 10); };
@@ -72,7 +72,7 @@ export class EiDaFeeding extends Component {
             review: false, next: null, partyLook: { term: "", rows: [] }, itemLook: null, dupes: null,
             pl: { supplier: { term: "", rows: [] }, pin: { term: "", rows: [] } },
             docsOpen: false, quotaUi: null, quotaMore: false, sel: {}, rate: blankRate(), ratePlan: null, bulk: null,
-            missing: [], itemMsg: "", codeCheck: null, soldChange: null, itemPrev: null, editDetails: false, lineDirty: false, pp: null,
+            missing: [], itemMsg: "", codeCheck: null, soldChange: null, itemPrev: null, editDetails: false, lineDirty: false, pp: null, stockCoils: [],
             moreOpen: (() => { try { return localStorage.getItem("ei.fd.more") === "1"; } catch { return false; } })(),
         });
         this.lookSeq = 0;
@@ -167,6 +167,8 @@ export class EiDaFeeding extends Component {
     }
     get codeFields() { return CODE_FIELDS; }
     get terms() { return TERMS; }
+    // Recovery of Transport typed on the coil, per MTL (0 when empty): the P&L line is the spread less it (client, 19 Dec 2026)
+    get transportNum() { const n = toNum(this.state.line && this.state.line.transport_rate); return Number.isNaN(n) ? 0 : n; }
     get itemName() { const l = this.state.line, cl = this.cl; return (l && l.material_desc) || (cl && cl.name) || ""; }
     lookLabel(f) { return LOOKUPS[f]; }
     lookWord(f) { return LOOK_WORDS[f]; }
@@ -428,10 +430,24 @@ export class EiDaFeeding extends Component {
         if (!name || name.trim() === d.name) { return; }
         try { this.setDa(await this.call("da_rename", [d.id, name.trim()])); await this.loadList(); this.toast(`DA number corrected to ${name.trim()}.`); } catch { /* shown */ }
     }
+    // Post Invoice (client, 19 Dec 2026): the invoice number and date of a coil, also after the DA is approved
+    dmyOf(day) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day || ""); return m ? `${m[3]}/${m[2]}/${m[1]}` : ""; }
+    async postInvoice(row) {
+        const no = window.prompt(`Coil ${row.coil_no || row.line_ref}: invoice number`, row.inv_number || "");
+        if (no === null) { return; }
+        const typed = window.prompt(`Coil ${row.coil_no || row.line_ref}: invoice date (DD/MM/YYYY)`, this.dmyOf(row.inv_date));
+        if (typed === null) { return; }
+        const m = /^\s*(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\s*$/.exec(typed);
+        if (typed.trim() && !m) { this.state.error = "Invoice date: type it as DD/MM/YYYY."; return; }
+        const iso = m ? `${m[3].length === 2 ? "20" + m[3] : m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "";
+        try { this.setDa(await this.call("post_invoice", [this.state.da.id, row.id, no.trim(), iso])); this.toast("Invoice saved on the coil."); } catch { /* shown */ }
+    }
     // what the purchase code says: the mill and the buyer (and so the formula); asked once when the code name does not say it
     async loadPP() {
         const l = this.state.line, code = l && l.trade_code;
-        if (!code) { this.state.pp = null; return; }
+        if (!code) { this.state.pp = null; this.state.stockCoils = []; return; }
+        // a stock code as the purchase code: the coil is sold from that stock; its open coils are offered in the Coil No box
+        try { this.state.stockCoils = code.stock ? await this.orm.call(MODEL, "stock_open", [code.id]) : []; } catch { this.state.stockCoils = []; }
         try { this.state.pp = await this.orm.call(MODEL, "purchase_parties", [code.id]); } catch { this.state.pp = null; }
     }
     async setMill() {
@@ -666,7 +682,7 @@ export class EiDaFeeding extends Component {
                 customer_id: last.customer && last.customer.id, customer_code_id: last.customer_code && last.customer_code.id,
                 trade_code_id: last.trade_code && last.trade_code.id, pl_code_id: last.pl_code && last.pl_code.id,
                 product_id: last.product_id, material_desc: last.material_desc, sales_date: last.sales_date, pay_term_days: last.pay_term_days,
-                due_date: last.due_date, gst_code: last.gst_code, segment: last.segment },
+                due_date: last.due_date, gst_code: last.gst_code, segment: last.segment, transport_rate: last.transport_rate ? String(last.transport_rate) : "" },
         };
         this.focusSoon(".ei-fd-bcount");
     }
@@ -790,7 +806,7 @@ export class EiDaFeeding extends Component {
             l.customer = last.customer; l.customer_code = last.customer_code; l.trade_code = last.trade_code; l.pl_code = last.pl_code;
             l.method = pickOf(last.method); l.basic_rate = last.basic_rate ? String(last.basic_rate) : l.basic_rate;
             l.sales_date = last.sales_date || l.sales_date; l.pay_term_days = last.pay_term_days || 0; l.due_date = last.due_date || "";
-            l.gst_code = last.gst_code; l.segment = last.segment;
+            l.gst_code = last.gst_code; l.segment = last.segment; l.transport_rate = last.transport_rate ? String(last.transport_rate) : "";
             // the next coil is nearly always the same item (client, 7 Dec 2026): item, its description, grade and size stay;
             // coil number, weight, credit note and invoice start empty
             if (last.product_id && (!l.contract_line_id || String(last.contract_line_id) === l.contract_line_id)) {
@@ -810,7 +826,7 @@ export class EiDaFeeding extends Component {
         const l = blankLine();
         Object.assign(l, { contract_line_id: String(row.contract_line_id), product_id: row.product_id, product_name: row.product, grade: row.grade, method: pickOf(row.method),
             material_desc: row.material_desc, thickness: row.thickness || "", width: row.width || "", sales_date: row.sales_date || localDay(), pay_term_days: row.pay_term_days || 0, due_date: row.due_date || "",
-            gst_code: row.gst_code, segment: row.segment,
+            gst_code: row.gst_code, segment: row.segment, transport_rate: row.transport_rate ? String(row.transport_rate) : "",
             basic_rate: row.basic_rate ? String(row.basic_rate) : "", sale_offset: String(row.sale_offset || 0), sale_typed: row.sale_typed,
             sale_rate: row.sale_typed ? String(row.sale_rate || "") : "", purchase_rate: row.method === "direct_no_commission" ? String(row.purchase_rate || "") : "",
             customer: row.customer, customer_code: row.customer_code, trade_code: row.trade_code, pl_code: row.pl_code, rate_note: row.rate_note });
@@ -823,7 +839,8 @@ export class EiDaFeeding extends Component {
             product_name: row.product,
             unit: "MTL", qty: row.weight_kg ? String(parseFloat((row.weight_kg / 1000).toFixed(6))) : "", small_ok: !!(row.weight_kg && row.weight_kg < SMALL_KG),
             basic_rate: row.basic_rate ? String(row.basic_rate) : "", sale_offset: String(row.sale_offset || 0),
-            cn_amount: row.cn_amount ? String(row.cn_amount) : "", sale_rate: String(row.sale_rate || ""), purchase_rate: String(row.purchase_rate || "") };
+            cn_amount: row.cn_amount ? String(row.cn_amount) : "", sale_rate: String(row.sale_rate || ""), purchase_rate: String(row.purchase_rate || ""),
+            transport_rate: row.transport_rate ? String(row.transport_rate) : "" };
         this.state.missing = []; this.state.itemMsg = ""; this.state.lineDirty = false; this.state.editDetails = !!row.material_desc;
         this.refresh(); this.checkCodes(); this.loadPP();
     }
@@ -858,7 +875,7 @@ export class EiDaFeeding extends Component {
             basic_rate: l.basic_rate, sale_offset: l.sale_offset, sale_typed: l.sale_typed, sale_rate: l.sale_rate, purchase_rate: l.purchase_rate,
             cn_amount: l.cn_amount, cn_text: l.cn_text, loss_reason: l.loss_reason, rate_note: l.rate_note,
             material_desc: l.material_desc, d1: l.d1, d2: l.d2, d3: l.d3, gst_code: l.gst_code, sales_date: l.sales_date, pay_term_days: l.pay_term_days,
-            due_date: l.due_date, inv_number: l.inv_number, inv_date: l.inv_date, segment: l.segment,
+            due_date: l.due_date, inv_number: l.inv_number, inv_date: l.inv_date, segment: l.segment, transport_rate: l.transport_rate,
             // Sold (OUT) is the sales code's party; a customer picked by name (older coils) is kept when there is no sales code
             customer_id: !l.customer_code && l.customer ? l.customer.id : false, customer_code_id: l.customer_code && l.customer_code.id,
             trade_code_id: l.trade_code && l.trade_code.id, pl_code_id: l.pl_code && l.pl_code.id, small_weight_ok: !!l.small_ok, size_note: l.size_note || "" };

@@ -1,6 +1,6 @@
 {
     'name': 'Export International - DA Feeding Desk',
-    'version': '20.0.1.6.2',
+    'version': '20.0.1.7.0',
     'category': 'Sales/Purchase',
     'summary': 'Feed a delivery advice coil by coil with the six feeding methods, codes, dates and currency; practise without posting',
     'author': 'Odoovations',
@@ -22,5 +22,6 @@
             'ei_da_feeding/static/src/desk/desk.xml',
         ],
     },
+    'post_init_hook': 'post_init_hook',
     'installable': True,
 }

@@ -25,6 +25,8 @@ import json
 WORDS_PARAM = 'ei_da_feeding.purchase_code_words'
 
 
+TRANSPORT_PARAM = 'ei_da_feeding.transport_code'   # the old code of Recovery of Transport (8.09 at the client), set by the private package
+
 class EiLegacyCode(models.Model):
     _inherit = 'ei.legacy.code'
 
@@ -34,6 +36,56 @@ class EiLegacyCode(models.Model):
                                        help="For a purchase code: the group company that buys (Purchase IN).")
     parties_source = fields.Selection([('code_name', 'Read from the code name'), ('user', 'Chosen on the feeding screen'),
                                        ('accountant', 'Confirmed by the accountant')], string='How the mill was linked', tracking=True)
+    # stock (client, 16 Dec 2026, reports 8-9; owner chose the old system's way on 17 Dec 2026): a coil fed with a stock code as its
+    # Sales code goes INTO that stock; a coil fed later with the stock code as its Purchase code is sold FROM it (see ei.da.line)
+    is_stock = fields.Boolean('Stock code', tracking=True,
+                              help="A purchase code that holds the company's own stock (e.g. a code named STOCK in the code list). On the "
+                                   "feeding screen it can be chosen as the Sales code (the coil goes into this stock) and as the Purchase "
+                                   "code (the coil is sold from this stock).")
+
+    @api.model
+    def _mark_stock_codes(self):
+        """The client's stock codes (client_data/stock_codes.json of the private package: {"stock_codes": ["<code>", ...]}) are
+        ticked as stock codes once; this public source names none. Codes ticked by hand stay ticked. Returns the codes ticked."""
+        import os
+        from odoo.modules.module import get_module_path
+        base = get_module_path('export_international')
+        path = base and os.path.join(base, 'client_data', 'stock_codes.json')
+        if not path or not os.path.isfile(path):
+            return self.browse()
+        wanted = [str(c).strip() for c in (json.load(open(path)).get('stock_codes') or []) if str(c).strip()]
+        codes = self.sudo().with_context(active_test=False).search([('legacy_code', 'in', wanted), ('source_sheet_key', '=', 'FOR PURCHASE'),
+                                                                    ('is_stock', '=', False)])
+        codes.with_context(ei_system=True).write({'is_stock': True})
+        return codes
+
+    @api.model
+    def _transport_settings(self):
+        """The client's transport code (client_data/transport_settings.json of the private package: {"transport_code": "<code>"}) is
+        set once as ei_da_feeding.transport_code; a code already set stays. This public source names none."""
+        import os
+        from odoo.modules.module import get_module_path
+        base = get_module_path('export_international')
+        path = base and os.path.join(base, 'client_data', 'transport_settings.json')
+        P = self.env['ir.config_parameter'].sudo()
+        if path and os.path.isfile(path) and not P.get_str(TRANSPORT_PARAM):
+            code = str(json.load(open(path)).get('transport_code') or '').strip()
+            if code:
+                P.set_str(TRANSPORT_PARAM, code)
+
+    @api.model
+    def _transport_code(self, company=None):
+        """The code a coil's transport (Recovery of Transport, per MTL) is credited to, or an empty record when none is set."""
+        code = (self.env['ir.config_parameter'].sudo().get_str(TRANSPORT_PARAM) or '').strip()
+        if not code:
+            return self.browse()
+        return self.sudo().search([('legacy_code', '=', code), ('company_id', '=', (company or self.env.company).id)], limit=1)
+
+    @api.constrains('is_stock', 'source_sheet_key')
+    def _check_stock_sheet(self):
+        for c in self:
+            if c.is_stock and c.source_sheet_key != 'FOR PURCHASE':
+                raise UserError(_("Only a purchase code (FOR PURCHASE) can be a stock code; %s is not.", c.legacy_code))
 
     @api.model
     def _words(self):

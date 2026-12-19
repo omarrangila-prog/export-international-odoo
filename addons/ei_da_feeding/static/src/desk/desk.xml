@@ -331,10 +331,12 @@
                                                     <td t-out="r.method_label"/>
                                                     <td class="ei-fd-r ei-fd-num" t-out="this.fmt(r.purchase_rate)"/>
                                                     <td class="ei-fd-r ei-fd-num" t-out="this.fmt(r.sale_rate)"/>
-                                                    <td t-att-class="'ei-fd-r ei-fd-num' + (r.spread lt 0 ? ' ei-fd-bad' : '')" t-out="this.signed(r.spread)"/>
+                                                    <td t-att-class="'ei-fd-r ei-fd-num' + (r.spread lt 0 ? ' ei-fd-bad' : '')"><t t-out="this.signed(r.spread)"/><small t-if="r.transport_rate" class="ei-fd-muted ei-fd-rowtransport"><br/>transport <t t-out="this.fmt(r.transport_rate)"/></small></td>
                                                     <td><span t-if="r.code_issue" class="ei-fd-chip is-warn" t-att-title="r.code_issue">Code to check</span><span t-else="" class="ei-fd-chip is-ok">Ready</span></td>
                                                     <td class="ei-fd-r ei-fd-rowacts"><t t-if="d.editable"><button class="ei-fd-link" t-on-click="() => this.editLine(r)">Edit</button>
-                                                        <button class="ei-fd-link" t-on-click="() => this.duplicateLine(r)" t-att-aria-label="'Duplicate row ' + (r.coil_no or '')">Duplicate</button></t></td>
+                                                        <button class="ei-fd-link" t-on-click="() => this.duplicateLine(r)" t-att-aria-label="'Duplicate row ' + (r.coil_no or '')">Duplicate</button></t>
+                                                        <t t-elif="d.can_post_invoice"><small t-if="r.inv_number" class="ei-fd-muted ei-fd-invshow">Inv. <t t-out="r.inv_number"/> <t t-out="this.dmyOf(r.inv_date)"/> </small>
+                                                        <button class="ei-fd-link ei-fd-postinv" t-on-click="() => this.postInvoice(r)" t-att-aria-label="'Post invoice, coil ' + (r.coil_no or r.line_ref)">Post invoice</button></t></td>
                                                 </tr>
                                             </tbody>
                                             <tfoot><tr><td t-if="d.editable"/><th scope="row"><t t-out="d.lines.length"/> coil(s)</th><td class="ei-fd-r ei-fd-num" t-out="this.fmt(d.total_mtl, 3)"/>
@@ -474,7 +476,9 @@
                                         <label t-if="this.state.editDetails" class="ei-fd-field is-short"><span>D-1</span><input class="ei-fd-in ei-fd-d1" t-att-value="l.d1" t-on-input="(ev) => this.setLine('d1', ev)"/></label>
                                         <label t-if="this.state.editDetails" class="ei-fd-field is-short"><span>D-2</span><input class="ei-fd-in ei-fd-d2" t-att-value="l.d2" t-on-input="(ev) => this.setLine('d2', ev)"/></label>
                                         <label t-if="this.state.editDetails" class="ei-fd-field is-short"><span>D-3</span><input class="ei-fd-in ei-fd-d3" t-att-value="l.d3" t-on-input="(ev) => this.setLine('d3', ev)"/></label>
-                                        <label class="ei-fd-field"><span>Coil No <small class="ei-fd-muted">(optional)</small></span><input id="ei-fd-coil" class="ei-fd-in" t-att-value="l.coil_no" t-on-input="(ev) => this.setLine('coil_no', ev)"/></label>
+                                        <label class="ei-fd-field"><span>Coil No <small class="ei-fd-muted" t-out="l.trade_code and l.trade_code.stock ? '(from stock ' + l.trade_code.code + ')' : '(optional)'"/></span><input id="ei-fd-coil" class="ei-fd-in" t-att-list="l.trade_code and l.trade_code.stock ? 'ei-fd-stocklist' : undefined" t-att-value="l.coil_no" t-on-input="(ev) => this.setLine('coil_no', ev)"/>
+                                            <datalist t-if="l.trade_code and l.trade_code.stock" id="ei-fd-stocklist"><option t-foreach="this.state.stockCoils" t-as="sc" t-key="sc.ref" t-att-value="sc.ref" t-out="sc.label"/></datalist>
+                                            <small t-if="l.trade_code and l.trade_code.stock" class="ei-fd-muted ei-fd-stockhint" t-out="this.state.stockCoils.length ? this.state.stockCoils.length + ' coil(s) in stock ' + l.trade_code.code + ': type or pick the coil number.' : 'Stock ' + l.trade_code.code + ' has no coil left.'"/></label>
                                         <label class="ei-fd-field is-short"><span>Grade</span><input id="ei-fd-grade" class="ei-fd-in" t-att-value="l.grade" t-on-input="(ev) => this.setLine('grade', ev)"/></label>
                                         <label class="ei-fd-field is-short"><span>Thickness</span><input id="ei-fd-thick" class="ei-fd-in" t-att-value="l.thickness" t-on-input="(ev) => this.setLine('thickness', ev)"/></label>
                                         <label class="ei-fd-field is-short"><span>Width</span><input id="ei-fd-width" class="ei-fd-in" t-att-value="l.width" t-on-input="(ev) => this.setLine('width', ev)"/></label>
@@ -599,6 +603,8 @@
                                         <label class="ei-fd-field"><span>Inv. number</span><input class="ei-fd-in ei-fd-invno" t-att-value="l.inv_number" t-on-input="(ev) => this.setLine('inv_number', ev)"/></label>
                                         <label class="ei-fd-field"><span>Inv. date</span><EiDmyDate inputClass="'ei-fd-in ei-fd-invdate'" value="l.inv_date or ''" onChange="(v) => this.setLine('inv_date', { target: { value: v } })"/></label>
                                         <label class="ei-fd-field is-short"><span>Segment</span><input class="ei-fd-in ei-fd-segment ei-fd-lastrate" t-att-value="l.segment" t-on-input="(ev) => this.setLine('segment', ev)"/></label>
+                                        <label class="ei-fd-field is-short"><span>Transport / MTL</span><input class="ei-fd-in ei-fd-transport" inputmode="decimal" t-att-value="l.transport_rate" t-on-input="(ev) => this.setLine('transport_rate', ev)"/>
+                                            <em t-if="d.transport_code" class="ei-fd-hint ei-fd-transporthint">Credited to <t t-out="d.transport_code.code"/> <t t-out="d.transport_code.name"/></em></label>
                                     </div>
                                     <p t-if="this.fieldErr.rate" class="ei-fd-ferr" t-out="this.fieldErr.rate"/>
                                     <!-- the answer -->
@@ -610,6 +616,7 @@
                                             <div><dt>Sale / MTL</dt><dd class="ei-fd-num" t-out="this.fmt(p.sale_rate)"/></div>
                                             <div class="is-key"><dt>Spread / MTL</dt><dd class="ei-fd-num ei-fd-spread" t-out="this.signed(p.spread_per_mtl)"/></div>
                                             <div><dt>Coil (<t t-out="this.fmt(p.quantity, 3)"/> MTL)</dt><dd class="ei-fd-num" t-out="this.signed(p.total_spread) + ' ' + p.currency"/></div>
+                                            <div t-if="this.transportNum"><dt>P&amp;L / MTL after transport</dt><dd class="ei-fd-num ei-fd-plnet" t-out="this.signed(p.spread_per_mtl - this.transportNum)"/></div>
                                         </dl>
                                         <dl class="ei-fd-figs ei-fd-amounts">
                                             <div><dt>Purchase amount</dt><dd class="ei-fd-num" t-out="this.fmt(p.purchase_total)"/></div>
